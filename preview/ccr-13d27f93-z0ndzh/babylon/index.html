@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-Bns7_eGb.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Dvur5OSn.css">
+  <script type="module" crossorigin src="./assets/index-nVzHMfGv.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BAuGeuON.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -20,6 +20,9 @@
     <div id="hint"></div>
     <div id="speed" hidden><b id="kmh">0</b> km/h</div>
     <div id="stats"></div>
+    <div id="crosshair" hidden></div>
+    <div id="hurt"></div>
+    <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div></div>
     <button id="btn-help" aria-label="Aide">?</button>
   </div>
 
@@ -30,8 +33,12 @@
       <dt>Souris (clic pour la capturer)</dt><dd>Tourner la caméra</dd>
       <dt>Maj</dt><dd>Sprinter</dd>
       <dt>Espace</dt><dd>Sauter · frein à main</dd>
+      <dt>Clic gauche</dt><dd>Frapper · tirer</dd>
+      <dt>Clic droit</dt><dd>Viser</dd>
+      <dt>C</dt><dd>Coup de pied</dd>
+      <dt>1 2 3 / X</dt><dd>Poings, pistolet, fusil / arme suivante</dd>
+      <dt>R</dt><dd>Recharger · remettre la voiture sur ses roues</dd>
       <dt>F</dt><dd>Monter / descendre de voiture</dd>
-      <dt>R</dt><dd>Remettre la voiture sur ses roues</dd>
       <dt>Molette</dt><dd>Zoom caméra</dd>
     </dl>
     <p>Sur téléphone : joystick à gauche, glisser à droite pour tourner la caméra.</p>
@@ -41,6 +48,9 @@
   <div id="touch">
     <div class="stick"><div class="knob"></div></div>
     <div class="actions">
+      <button data-key="Mouse0">Tir</button>
+      <button data-key="KeyC">Pied</button>
+      <button data-key="KeyX">Arme</button>
       <button data-key="Space">Saut</button>
       <button data-key="ShiftLeft">Sprint</button>
       <button data-key="KeyF">F</button>
