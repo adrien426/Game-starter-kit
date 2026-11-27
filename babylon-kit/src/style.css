@@ -37,6 +37,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #health-bar { height: 100%; width: 100%; background: #66bb6a; transition: width .15s; }
 #weapon { font-weight: 700; text-shadow: 0 1px 3px #000; }
 
+/* mini-map: bottom left on a computer, top left on a phone */
+#minimap-wrap { position: absolute; left: 16px; bottom: 64px; width: 180px; height: 180px; pointer-events: auto; cursor: pointer; }
+#minimap { width: 100%; height: 100%; display: block; border-radius: 50%; box-shadow: 0 0 0 3px #000a, 0 4px 14px #0008; }
+#gps-dist { position: absolute; left: 50%; bottom: -10px; transform: translateX(-50%); padding: 2px 10px; border-radius: 10px;
+  background: #b45cff; font-weight: 700; font-size: 13px; white-space: nowrap; box-shadow: 0 2px 6px #0008; }
+#toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); padding: 10px 20px; border-radius: 12px;
+  background: #b45cffdd; font-weight: 800; font-size: 20px; box-shadow: 0 4px 16px #0008; }
+
+#bigmap { position: fixed; inset: 0; z-index: 9; background: #1b4763; touch-action: none; }
+#bigmap-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#bigmap button { border: 0; color: #fff; font-weight: 800; cursor: pointer; }
+.bm-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 12px 10px 16px; background: linear-gradient(#000c, #0000); pointer-events: none; }
+.bm-title { font-size: 22px; font-weight: 800; }
+.bm-tip { flex: 1; opacity: .85; font-size: 14px; }
+#bigmap-close { pointer-events: auto; width: 56px; height: 56px; border-radius: 50%; background: #e53935; font-size: 26px;
+  box-shadow: 0 3px 10px #0009; }
+.bm-tools { position: absolute; right: 14px; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
+.bm-tools button { width: 52px; height: 52px; border-radius: 14px; background: #000b; font-size: 26px; }
+#bigmap-clear { position: absolute; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  padding: 14px 22px; border-radius: 14px; background: #b45cff; font-size: 16px; box-shadow: 0 3px 10px #0009; }
+
 #help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); z-index: 8;
   background: #141b24f2; border-radius: 16px; padding: 18px 22px; box-shadow: 0 10px 40px #0008; }
 #help h2 { margin: 0 0 10px; }
@@ -55,7 +77,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
   .actions button { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; }
   .actions button.on { background: #4fc3f7aa; }
   #speed { bottom: auto; top: 60px; }
-  #status { bottom: auto; top: 40px; }
+  #status { bottom: auto; top: 158px; left: 12px; }
+  #status .health { width: 120px; }
+  #weapon { font-size: 13px; }
+  #minimap-wrap { left: 12px; bottom: auto; top: 30px; width: 116px; height: 116px; }
+  #gps-dist { font-size: 12px; bottom: -8px; }
+  .bm-tip { font-size: 12px; }
   /* in a car: only the brake and the door button */
   body.in-car #touch [data-key="Mouse0"], body.in-car #touch [data-key="KeyC"],
   body.in-car #touch [data-key="KeyX"], body.in-boat #touch [data-key="ShiftLeft"] { display: none; }

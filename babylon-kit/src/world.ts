@@ -15,6 +15,28 @@ export interface World {
 
 let scene: Scene;
 let shadows: ShadowGenerator | null;
+
+// ---------------------------------------------------------------- map data (mini-map, GPS)
+
+/** Axis-aligned rectangle on the ground: x0, z0, x1, z1 (meters). */
+export type Rect = [number, number, number, number];
+export interface MapIcon { x: number; z: number; label: string; color: string; name: string }
+/** What the mini-map draws, filled while the world is built. */
+export const MAP = {
+  land: [] as Rect[],
+  sand: [] as Rect[],
+  roads: [] as Rect[],
+  walks: [] as Rect[],
+  buildings: [] as Rect[],
+  wood: [] as Rect[],
+  pads: [] as { x: number; z: number; r: number }[],
+  /** Road centre lines for the GPS: [x0, z0, x1, z1]. */
+  lanes: [] as Rect[],
+  icons: [] as MapIcon[],
+  /** Sea: everything east of this x. */
+  coastX: WATER.coastX,
+  bounds: [-300, -300, WATER.coastX + 160, 300] as Rect,
+};
 const matCache: Record<string, PBRMaterial> = {};
 
 // ---------------------------------------------------------------- materials
@@ -201,6 +223,7 @@ function makeDoor(hinge: Vector3, width: number, height: number): void {
 
 function makeHouse(): void {
   const x0 = 15, x1 = 29, z0 = 17, z1 = 27, H = 3.2, T = 0.25;
+  MAP.buildings.push([x0, z0, x1, z1]);
   const plaster = colorMat('plaster', '#e8e1d3', 0.85);
   const inner = { x0: x0 + T / 2, x1: x1 - T / 2, z0: z0 + T / 2, z1: z1 - T / 2 };
   const win = (a: number, b: number): Opening => ({ a, b, bottom: 0.9, top: 2.25 });
@@ -278,6 +301,7 @@ function makeHouse(): void {
 
 function makeGarage(): void {
   const x0 = 31, x1 = 42, z0 = 18, z1 = 28, H = 3.4;
+  MAP.buildings.push([x0, z0, x1, z1]);
   const m = colorMat('brick', '#8c5a46', 0.9);
   const conc = texMat('conc', 'conc.jpg');
   boxMinMax('gFloor', x0, 0, z0 - 2, x1, 0.04, z1, conc, { tile: 4 });
@@ -305,6 +329,7 @@ function makeTower(x: number, z: number, w: number, d: number, h: number, varian
   // which side faces the nearest road (roads run along x = 0 and z = 0)
   const k = Math.abs(z) - d / 2 < Math.abs(x) - w / 2 ? (z > 0 ? 0 : 2) : (x > 0 ? 1 : 3);
   const hw = k % 2 ? d / 2 : w / 2, hd = k % 2 ? w / 2 : d / 2;
+  MAP.buildings.push([x - hw, z - hd, x + hw, z + hd]);
   const toWorld = (lx: number, lz: number): [number, number] =>
     k === 0 ? [x + lx, z + lz] : k === 1 ? [x + lz, z - lx] : k === 2 ? [x - lx, z - lz] : [x - lz, z + lx];
   const B = (name: string, lx0: number, y0: number, lz0: number, lx1: number, y1: number, lz1: number, mat: Material, o: BoxOpts = {}) => {
@@ -455,13 +480,22 @@ function makeCity(): void {
 
   const X1 = WATER.coastX; // the land ends here (sea toward +X)
   boxMinMax('ground', -300, -1, -300, X1, 0, 300, grass, { tile: 6, shadow: false, friction: 0.9 });
+  MAP.land.push([-300, -300, X1, 300]);
   // roads are drawn just above the ground (the ground carries the physics)
-  const road = (x0: number, z0: number, x1: number, z1: number) =>
+  const road = (x0: number, z0: number, x1: number, z1: number) => {
+    MAP.roads.push([x0, z0, x1, z1]);
     boxMinMax('road', x0, 0, z0, x1, 0.012, z1, asphalt, { tile: 8, physics: false, shadow: false });
+  };
   road(-300, -6, X1 - 4, 6);
   road(-6, -300, 6, 300);
   road(6, -19, 20, -9); // parking
   road(33, 6, 40, 18); // garage drive
+  MAP.lanes.push([-300, 0, X1 - 4, 0], [0, -300, 0, 300], [0, -14, 18, -14], [36.5, 0, 36.5, 22]);
+  MAP.icons.push(
+    { x: 13, z: -22, label: 'P', color: '#3d7bd9', name: 'Parking' },
+    { x: 36.5, z: 24, label: 'G', color: '#e08a1e', name: 'Garage' },
+    { x: 22, z: 30, label: '⌂', color: '#4caf50', name: 'Maison' },
+  );
   const lineMat = colorMat('line', '#f2f2f2', 0.6);
   lineMat.zOffset = -4;
   for (let i = -290; i < 290; i += 6) {
@@ -473,8 +507,10 @@ function makeCity(): void {
   for (let k = 0; k < 4; k++) boxMinMax('pline', 7.2 + k * 3.5, 0.012, -18.5, 7.35 + k * 3.5, 0.02, -13, lineMat, { physics: false, shadow: false });
 
   // sidewalks (15 cm curbs), with gaps at the crossing and the driveways
-  const walk = (x0: number, z0: number, x1: number, z1: number) =>
+  const walk = (x0: number, z0: number, x1: number, z1: number) => {
+    MAP.walks.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]);
     boxMinMax('sidewalk', x0, 0, z0, x1, 0.15, z1, pave, { tile: 2, shadow: false });
+  };
   for (const s of [-1, 1]) {
     walk(-300, s * 6, -9, s * 9);
     walk(9, s * 6, s > 0 ? 33 : X1 - 4, s * 9);
@@ -535,6 +571,9 @@ function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
   // pier on wooden posts
   const wood = woodMat();
   boxMinMax('pier', X1 - 10, 0.12, -24, X1 + 42, 0.36, -20, wood, { tile: 3 });
+  MAP.sand.push([X1, -300, X1 + 4, 300]);
+  MAP.wood.push([X1 - 10, -24, X1 + 42, -20]);
+  MAP.icons.push({ x: X1 + 24, z: -14, label: '⚓', color: '#1e88e5', name: 'Port' });
   for (let x = X1 - 6; x <= X1 + 42; x += 4) {
     for (const z of [-23.8, -20.2]) {
       const p = MeshBuilder.CreateCylinder('post', { height: 6, diameter: 0.28, tessellation: 8 }, scene);
@@ -579,6 +618,8 @@ function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
   // helipad
   const pad = MeshBuilder.CreateCylinder('helipad', { height: 0.03, diameter: 14, tessellation: 40 }, scene);
   pad.position.set(44, 0.015, -48);
+  MAP.pads.push({ x: 44, z: -48, r: 7 });
+  MAP.icons.push({ x: 44, z: -48, label: 'H', color: '#7e57c2', name: 'Héliport' });
   pad.material = colorMat('pad', '#3b3f45', 0.8);
   pad.receiveShadows = true;
   const white = colorMat('line', '#f2f2f2', 0.6);

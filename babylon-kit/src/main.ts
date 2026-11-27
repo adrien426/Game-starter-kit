@@ -19,6 +19,7 @@ import { Boat } from './boat';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
 import { initCombat, actors, effects } from './combat';
+import { MapUI, Blip } from './minimap';
 
 // meshopt decoder served with the game (no external CDN)
 MeshoptCompression.Configuration.decoder.url = new URL('lib/meshopt_decoder.js', document.baseURI).href;
@@ -273,13 +274,25 @@ async function main(): Promise<void> {
   await scene.whenReadyAsync();
   $('loading').hidden = true;
   $('hud').hidden = false;
-  engine.runRenderLoop(() => scene.render());
+  // map: the game pauses while the big map is open
+  const map = new MapUI();
+  let paused = false;
+  map.onToggle = (open) => { paused = open; if (!open) clearPressed(); };
+  scene.onBeforeRenderObservable.add(() => {
+    const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
+    const blips: Blip[] = [];
+    for (const c of cars) if (c !== driving) blips.push({ x: c.position.x, z: c.position.z, kind: 'car' });
+    for (const n of npcs) if (n.alive) blips.push({ x: n.feet.x, z: n.feet.z, kind: n.state === 'fight' ? 'enemy' : 'person' });
+    const pos = driving ? driving.position : player.position;
+    map.update(dt, { pos: { x: pos.x, z: pos.z }, heading: driving ? driving.yaw : player.yaw, camYaw: cam.yaw, blips });
+  });
+  engine.runRenderLoop(() => { if (!paused) scene.render(); });
 
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; });
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, get driving() { return driving; } };
 }
 
 main().catch((e) => {

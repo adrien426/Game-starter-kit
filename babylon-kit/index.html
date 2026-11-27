@@ -19,11 +19,31 @@
     <div id="hint"></div>
     <div id="speed" hidden><b id="kmh">0</b> km/h<div id="nitro" hidden><span>NITRO</span><div class="tank"><div id="nitro-bar"></div></div></div></div>
     <div id="stats"></div>
+    <div id="minimap-wrap" title="Carte (M)">
+      <canvas id="minimap"></canvas>
+      <div id="gps-dist" hidden></div>
+    </div>
+    <div id="toast" hidden></div>
     <div id="crosshair" hidden></div>
     <div id="hurt"></div>
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div></div>
     <button id="btn-help" aria-label="Aide">?</button>
   </div>
+
+  <section id="bigmap" hidden>
+    <canvas id="bigmap-canvas"></canvas>
+    <div class="bm-top">
+      <span class="bm-title">Carte</span>
+      <span class="bm-tip">Touche la carte pour placer un repère</span>
+      <button id="bigmap-close" aria-label="Fermer la carte">✕</button>
+    </div>
+    <div class="bm-tools">
+      <button id="bigmap-plus" aria-label="Zoomer">+</button>
+      <button id="bigmap-minus" aria-label="Dézoomer">−</button>
+      <button id="bigmap-center" aria-label="Me retrouver">◎</button>
+    </div>
+    <button id="bigmap-clear" hidden>Supprimer le repère</button>
+  </section>
 
   <section id="help" hidden>
     <h2>Commandes</h2>
@@ -40,6 +60,7 @@
       <dt>F</dt><dd>Monter / descendre (voiture, moto, hélico, bateau)</dd>
       <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
       <dt>Molette</dt><dd>Zoom caméra</dd>
+      <dt>M / toucher la mini-carte</dt><dd>Grande carte : touche un endroit pour poser un repère, le GPS trace la route</dd>
     </dl>
     <p>Sur téléphone : joystick à gauche, glisser à droite pour tourner la caméra.</p>
     <button id="btn-close-help">OK</button>
