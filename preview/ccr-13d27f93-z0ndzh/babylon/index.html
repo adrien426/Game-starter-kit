@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Babylon Kit</title>
+  <script type="module" crossorigin src="./assets/index-Bns7_eGb.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dvur5OSn.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <section id="loading">
+    <h1>Babylon Kit</h1>
+    <div class="bar"><div id="load-bar"></div></div>
+    <p id="load-text">Chargement…</p>
+  </section>
+
+  <div id="hud" hidden>
+    <div id="hint"></div>
+    <div id="speed" hidden><b id="kmh">0</b> km/h</div>
+    <div id="stats"></div>
+    <button id="btn-help" aria-label="Aide">?</button>
+  </div>
+
+  <section id="help" hidden>
+    <h2>Commandes</h2>
+    <dl>
+      <dt>ZQSD / WASD / flèches</dt><dd>Marcher · conduire</dd>
+      <dt>Souris (clic pour la capturer)</dt><dd>Tourner la caméra</dd>
+      <dt>Maj</dt><dd>Sprinter</dd>
+      <dt>Espace</dt><dd>Sauter · frein à main</dd>
+      <dt>F</dt><dd>Monter / descendre de voiture</dd>
+      <dt>R</dt><dd>Remettre la voiture sur ses roues</dd>
+      <dt>Molette</dt><dd>Zoom caméra</dd>
+    </dl>
+    <p>Sur téléphone : joystick à gauche, glisser à droite pour tourner la caméra.</p>
+    <button id="btn-close-help">OK</button>
+  </section>
+
+  <div id="touch">
+    <div class="stick"><div class="knob"></div></div>
+    <div class="actions">
+      <button data-key="Space">Saut</button>
+      <button data-key="ShiftLeft">Sprint</button>
+      <button data-key="KeyF">F</button>
+    </div>
+  </div>
+
+</body>
+</html>
