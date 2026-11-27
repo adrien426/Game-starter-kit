@@ -84,3 +84,14 @@ Publication : le workflow `.github/workflows/pages-preview.yml` publie sur la br
 (Settings → Pages → « Deploy from a branch » → `gh-pages` / root) :
 - `main` → `https://<user>.github.io/<repo>/` (foot) et `.../city/` (ville)
 - autre branche → `https://<user>.github.io/<repo>/preview/<branche>/city/`
+
+---
+
+# Babylon Kit (Babylon.js + Havok) — dossier `babylon-kit/`
+
+Prototype du même genre de jeu avec un vrai moteur de jeu : Babylon.js 9 et la physique Havok.
+Bonhomme animé, maison où l'on entre (porte, escalier, étage), garage, voitures à suspensions.
+Voir [`babylon-kit/README.md`](babylon-kit/README.md).
+
+- `main` → `https://<user>.github.io/<repo>/babylon/`
+- autre branche → `https://<user>.github.io/<repo>/preview/<branche>/babylon/`
