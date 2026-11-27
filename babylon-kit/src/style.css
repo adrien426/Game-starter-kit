@@ -17,6 +17,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #hint:empty { display: none; }
 #speed { position: absolute; right: 20px; bottom: 20px; font-size: 18px; background: #0008; padding: 8px 14px; border-radius: 10px; }
 #speed b { font-size: 34px; }
+#nitro { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; }
+#nitro[hidden] { display: none; }
+#nitro .tank { width: 90px; height: 7px; border-radius: 4px; background: #fff3; overflow: hidden; }
+#nitro-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #2a7fff, #7fd4ff); }
+#nitro.on span { color: #7fd4ff; text-shadow: 0 0 8px #2a7fff; }
 #stats { position: absolute; left: 10px; top: 8px; font: 12px ui-monospace, monospace; opacity: .7; text-shadow: 0 1px 2px #000; }
 #btn-help { pointer-events: auto; position: absolute; right: 12px; top: 10px; width: 40px; height: 40px; border-radius: 50%;
   border: 0; background: #000a; color: #fff; font-size: 20px; font-weight: 700; }
@@ -53,5 +58,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
   #status { bottom: auto; top: 40px; }
   /* in a car: only the brake and the door button */
   body.in-car #touch [data-key="Mouse0"], body.in-car #touch [data-key="KeyC"],
-  body.in-car #touch [data-key="KeyX"], body.in-car:not(.in-heli) #touch [data-key="ShiftLeft"] { display: none; }
+  body.in-car #touch [data-key="KeyX"], body.in-boat #touch [data-key="ShiftLeft"] { display: none; }
 }

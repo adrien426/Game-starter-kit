@@ -54,6 +54,9 @@ export interface CarType {
   topSpeedKmh: number;
   grip: number; // tyre friction coefficient
   police?: boolean;
+  /** Parts missing from the model, chassis space: [y, zMin, zMax, width]. */
+  roofPanel?: [number, number, number, number];
+  cabinFloor?: [number, number, number, number];
 }
 
 // Wheel positions come from the GTA5 project's .json files. Model forward = +Z.
@@ -61,22 +64,23 @@ export const CARS: Record<string, CarType> = {
   kia: {
     name: 'Citadine', model: 'models/vehicles/kia.glb',
     size: [1.7, 1.3, 3.6], wheelRadius: 0.297, wheelX: 0.69, wheelZ: 1.19, wheelY: 0.297,
-    seat: [0.33, 0.12, -0.05], roof: 1.49, mass: 1000, engineForce: 5200, topSpeedKmh: 130, grip: 1.25,
+    seat: [0.33, 0.12, -0.05], roof: 1.49, mass: 1000, engineForce: 6000, topSpeedKmh: 155, grip: 1.25,
   },
   nsx: {
     name: 'Sportive', model: 'models/vehicles/nsx.glb',
     size: [1.95, 1.07, 4.45], wheelRadius: 0.329, wheelX: 0.8, wheelZ: 1.32, wheelY: 0.329,
-    seat: [-0.38, 0.0, -0.25], roof: 1.13, mass: 1400, engineForce: 11000, topSpeedKmh: 220, grip: 1.5,
+    seat: [-0.38, 0.0, -0.25], roof: 1.08, mass: 1400, engineForce: 12500, topSpeedKmh: 255, grip: 1.5,
+    roofPanel: [1.125, -0.45, 0.45, 1.05], cabinFloor: [0.2, -1.2, 1.1, 1.5],
   },
   h2r: {
     name: 'Superbike', model: 'models/vehicles/h2r.glb', bike: true,
     size: [0.6, 1.2, 2.4], wheelRadius: 0.39, wheelX: 0.22, wheelZ: 0.88, wheelY: 0.39,
-    seat: [0, 0.45, -0.25], roof: 9, mass: 300, engineForce: 4200, topSpeedKmh: 210, grip: 1.6,
+    seat: [0, 0.45, -0.25], roof: 9, mass: 300, engineForce: 4800, topSpeedKmh: 245, grip: 1.6,
   },
   volvo: {
     name: 'Police', model: 'models/vehicles/volvo.glb', police: true,
     size: [1.8, 1.45, 4.5], wheelRadius: 0.353, wheelX: 0.85, wheelZ: 1.46, wheelY: 0.36,
-    seat: [0.42, 0.18, -0.1], roof: 1.6, mass: 1500, engineForce: 8000, topSpeedKmh: 170, grip: 1.35,
+    seat: [0.42, 0.18, -0.1], roof: 1.6, mass: 1500, engineForce: 9200, topSpeedKmh: 200, grip: 1.35,
   },
 };
 
@@ -185,3 +189,9 @@ export const CHAR_GROUP = 2;
 export const CAR_BLOCKER_GROUP = 4;
 /** Mask for rays and car bodies: everything except capsules and car blockers. */
 export const NOT_CHARS = 0xffffffff ^ CHAR_GROUP ^ CAR_BLOCKER_GROUP;
+
+/** Fall damage: landing faster than safeSpeed (m/s, about a 4 m fall) hurts. */
+export const FALL = { safeSpeed: 9, damagePerMs: 12 };
+
+/** Nitro (Shift in a car or on the bike): more power and a higher top speed while the tank lasts. */
+export const NITRO = { force: 1.8, topSpeed: 1.3, burn: 0.25, refill: 0.08 }; // tank 0..1, per second

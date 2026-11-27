@@ -8,7 +8,7 @@ import {
 } from '@babylonjs/core';
 import { effects } from './combat';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
-import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP, WATER } from './config';
+import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP, WATER, FALL } from './config';
 
 const UP = new Vector3(0, 1, 0);
 const DOWN = new Vector3(0, -1, 0);
@@ -112,7 +112,7 @@ export interface Action {
   low?: boolean; // kick: hits lower
 }
 
-export type HitKind = 'melee' | 'bullet' | 'car';
+export type HitKind = 'melee' | 'bullet' | 'car' | 'fall';
 
 // Body parts for wounds: [bone, next bone, flesh radius (m)]
 const WOUND_BONES: [string, string, number][] = [
@@ -197,12 +197,21 @@ export class Actor {
   get feet(): Vector3 { return this.model.body.getAbsolutePosition(); }
   get forward(): Vector3 { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
+  /** Damage taken (overridden by the player and the NPCs). */
+  hit(_damage: number, _dir: Vector3, _kind: HitKind, _from: Actor | null, _point?: Vector3): void {}
+
   /** Moves toward a horizontal velocity (wish = direction * speed). */
   move(dt: number, wish: Vector3, jumpSpeed = 0): void {
     const cc = this.cc;
     const support = cc.checkSupport(dt, DOWN);
     this.jumpLock -= dt;
+    const wasAir = !this.grounded;
     this.grounded = support.supportedState === CharacterSupportedState.SUPPORTED && this.jumpLock <= 0;
+    // landing: a hard impact hurts (a jump from a roof can kill)
+    if (this.grounded && wasAir && this.alive) {
+      const impact = -this.velocity.y - FALL.safeSpeed;
+      if (impact > 0) this.hit(impact * FALL.damagePerMs, Vector3.Zero(), 'fall', null);
+    }
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     const current = cc.getVelocity();
     const forward = this.forward;

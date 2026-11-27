@@ -3,13 +3,13 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, AssetContainer, LoadAssetContainerAsync, ShadowGenerator,
   PhysicsBody, PhysicsMotionType, PhysicsShapeContainer, PhysicsShapeBox, PhysicsRaycastResult, PhysicsEngineV2,
-  PBRMaterial, Color3, Material, Node, AbstractMesh,
+  PBRMaterial, Color3, Material, Node, AbstractMesh, MeshBuilder,
 } from '@babylonjs/core';
-import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP, WATER } from './config';
+import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP, WATER, NITRO } from './config';
 import type { PhysicsShape } from '@babylonjs/core';
 
 /** What the player can drive: cars, the motorbike, the helicopter, the boat. */
-export interface VehicleControls { throttle: number; steer: number; handbrake: boolean; up: boolean; down: boolean }
+export interface VehicleControls { throttle: number; steer: number; handbrake: boolean; up: boolean; down: boolean; boost?: boolean }
 export interface Vehicle {
   kind: 'car' | 'bike' | 'heli' | 'boat';
   name: string;
@@ -72,6 +72,8 @@ interface Wheel {
 }
 
 export class Car implements Vehicle {
+  nitro = 1; // tank, 0..1
+  boosting = false;
   def: CarType;
   kind: 'car' | 'bike';
   name: string;
@@ -136,6 +138,7 @@ export class Car implements Vehicle {
     tail.albedoColor = new Color3(0.4, 0, 0); tail.emissiveColor = new Color3(0.5, 0.02, 0.02);
 
     root.getChildMeshes(false).forEach((m: AbstractMesh) => {
+      m.hasVertexAlpha = false; // the vertex colours carry a near-zero alpha: windows were invisible
       const role = (m.material?.name ?? '').toUpperCase();
       if (role === 'PAINT') m.material = paint;
       else if (role === 'GLASS') m.material = glass;
@@ -156,6 +159,24 @@ export class Car implements Vehicle {
       m.receiveShadows = true;
       if (role !== 'GLASS') shadows?.addShadowCaster(m, false);
     });
+
+    // the NSX model has no roof between its windows, and its cabin floor uses the
+    // grey underbody texture (it looked like the road): add the missing pieces
+    const patch = (name: string, part: [number, number, number, number] | undefined, mat: Material, t: number) => {
+      if (!part) return;
+      const [y, z0, z1, w] = part;
+      const b = MeshBuilder.CreateBox(name, { width: w, height: t, depth: z1 - z0 }, scene);
+      b.position.set(0, y, (z0 + z1) / 2);
+      b.material = mat; b.parent = lean; b.isPickable = false;
+      b.receiveShadows = true; shadows?.addShadowCaster(b, false);
+    };
+    const cabin = new PBRMaterial('cabinFloor', scene);
+    cabin.albedoColor = new Color3(0.03, 0.03, 0.035); cabin.roughness = 0.9; cabin.metallic = 0;
+    const roofMat = new PBRMaterial('roofPanel', scene); // black glossy roof, like the real car
+    roofMat.albedoColor = new Color3(0.012, 0.012, 0.014); roofMat.metallic = 0.3; roofMat.roughness = 0.18;
+    roofMat.clearCoat.isEnabled = true;
+    patch('roofPanel', def.roofPanel, roofMat, 0.04);
+    patch('cabinFloor', def.cabinFloor, cabin, 0.05);
 
     // physics: lower body + cabin, low centre of mass
     const [W, Hh, L] = def.size;
@@ -252,7 +273,10 @@ export class Car implements Vehicle {
     const k = (def.mass * g) / 4 / S.sag; // spring rate: S.sag of compression at rest
     const c = 2 * S.damping * Math.sqrt((k * def.mass) / 4);
     const maxLen = S.rest + def.wheelRadius;
-    const top = def.topSpeedKmh / 3.6;
+    // nitro: burns while held with the throttle on, refills slowly
+    this.boosting = !!ctl?.boost && throttle > 0 && this.nitro > 0.02;
+    this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -NITRO.burn : NITRO.refill) * dt));
+    const top = def.topSpeedKmh / 3.6 * (this.boosting ? NITRO.topSpeed : 1);
     const forwardBrake = (throttle < 0 && speed > 0.8) || (throttle > 0 && speed < -0.8);
     this.braking = forwardBrake || !!ctl?.handbrake;
 
@@ -313,7 +337,7 @@ export class Car implements Vehicle {
       else if (throttle !== 0) {
         const share = wh.front ? 0.35 : 0.65; // all-wheel drive, more to the rear
         const limit = throttle > 0 ? Math.max(0, 1 - speed / top) : Math.max(0, 1 + speed / 12);
-        fLong += throttle * def.engineForce * (throttle > 0 ? 1 : 0.5) * share * 0.5 * limit;
+        fLong += throttle * def.engineForce * (throttle > 0 ? (this.boosting ? NITRO.force : 1) : 0.5) * share * 0.5 * limit;
       }
       if (Math.abs(fLong) > Math.abs(vF * mQ / dt) && (forwardBrake || handbrake || !ctl)) fLong = -vF * mQ / dt; // brakes stop, never push back
       // friction circle

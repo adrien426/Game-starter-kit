@@ -181,7 +181,7 @@ export class Player extends Actor {
     this.hurtT = 0;
     this.events.onHurt?.();
     sfx.hurt();
-    if (kind !== 'bullet') this.push(dir.scale(kind === 'car' ? 8 : COMBAT.meleeKnockback).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
+    if (kind !== 'bullet' && kind !== 'fall') this.push(dir.scale(kind === 'car' ? 8 : COMBAT.meleeKnockback).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
     if (this.health <= 0) {
       this.deadT = 0;
       this.startAction('Dying', { hold: true, lockMove: true });
@@ -197,6 +197,7 @@ export class Player extends Actor {
     this.deadT = 0;
     this.cc.setPosition(this.spawn.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
     this.cc.setVelocity(Vector3.Zero());
+    this.velocity.setAll(0);
     this.ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
     this.clearWounds();
     this.anim.play('Idle');
@@ -230,6 +231,7 @@ export class Player extends Actor {
     this.model.body.parent = null;
     this.cc.setPosition(at.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
     this.cc.setVelocity(Vector3.Zero());
+    this.velocity.setAll(0); // no fall damage from the speed before the ride
     this.yaw = yaw;
     this.syncBody();
     this.anim.play('Idle');

@@ -174,7 +174,7 @@ async function main(): Promise<void> {
     for (const c of cars) {
       if (c === driving) {
         const a = moveAxes();
-        c.step(dt, { throttle: a.y, steer: a.x, handbrake: isDown('Space'), up: isDown('Space'), down: isDown('ShiftLeft') || isDown('ShiftRight') }, physics);
+        c.step(dt, { throttle: a.y, steer: a.x, handbrake: isDown('Space'), up: isDown('Space'), down: isDown('ShiftLeft') || isDown('ShiftRight'), boost: isDown('ShiftLeft') || isDown('ShiftRight') }, physics);
       } else c.step(dt, null, physics);
     }
     world.update(dt, player.position);
@@ -190,6 +190,8 @@ async function main(): Promise<void> {
 
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
+  const fireBtn = document.querySelector('#touch [data-key="Mouse0"]') as HTMLElement;
+  const nitroBar = $('nitro-bar'), nitroBox = $('nitro');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
   scene.onBeforeRenderObservable.add(() => {
@@ -211,8 +213,20 @@ async function main(): Promise<void> {
       document.body.classList.toggle('in-car', !!driving);
     }
     const jl = !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
-    if (jumpBtn.textContent !== jl) { jumpBtn.textContent = jl; sprintBtn.textContent = driving?.kind === 'heli' ? 'Desc.' : 'Sprint'; }
+    const sl = driving?.kind === 'heli' ? 'Desc.' : driving ? 'Nitro' : 'Sprint';
+    if (jumpBtn.textContent !== jl) jumpBtn.textContent = jl;
+    if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
+    const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
+    if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
+    const car = driving instanceof Car ? driving : null;
+    nitroBox.hidden = !car;
+    if (car) {
+      nitroBar.style.width = (car.nitro * 100).toFixed(0) + '%';
+      nitroBox.classList.toggle('on', car.boosting);
+    }
+    cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
     document.body.classList.toggle('in-heli', driving?.kind === 'heli');
+    document.body.classList.toggle('in-boat', driving?.kind === 'boat');
     if (hintBox.textContent !== hint) hintBox.textContent = hint;
     statT += dt;
     if (statT > 0.5) {

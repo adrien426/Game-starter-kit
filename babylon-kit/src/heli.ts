@@ -43,6 +43,7 @@ export class Heli implements Vehicle {
     paint.clearCoat.isEnabled = true;
     paint.backFaceCulling = false;
     root.getChildMeshes(false).forEach((m: AbstractMesh) => {
+      m.hasVertexAlpha = false; // vertex colour alpha would make parts see-through
       m.receiveShadows = true;
       shadows?.addShadowCaster(m, false);
       if (m.material?.name.toUpperCase() === 'PAINT') m.material = paint;
