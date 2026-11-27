@@ -13,7 +13,9 @@ import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS } from
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld } from './world';
 import { Player } from './player';
-import { Car } from './vehicle';
+import { Car, Vehicle } from './vehicle';
+import { Heli } from './heli';
+import { Boat } from './boat';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
 import { initCombat, actors, effects } from './combat';
@@ -92,10 +94,11 @@ async function main(): Promise<void> {
 
   initCombat(scene);
   progress('Construction de la ville…', 0.2);
-  const world = await createWorld(scene, shadows);
+  const world = await createWorld(scene, shadows, skybox);
   const player = await Player.create(scene, shadows, new Vector3(...PLAYER_SPAWN), (t) => progress(t, 0.5));
   progress('Chargement des voitures…', 0.75);
-  const cars = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
+  const cars: Vehicle[] = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
+  cars.push(await Heli.create(scene, shadows), await Boat.create(scene, shadows));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
   Npc.listen(npcs);
@@ -118,14 +121,17 @@ async function main(): Promise<void> {
   }
 
   // ------------------------------------------------------------ game loop
-  let driving: Car | null = null;
+  let driving: Vehicle | null = null;
   let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
   const nearestCar = () => {
-    let best: Car | null = null, bd = PLAYER.enterCarDistance;
+    let best: Vehicle | null = null, bd = Infinity;
     for (const c of cars) {
-      const d = Vector3.Distance(c.position, player.position);
-      if (d < bd) { bd = d; best = c; }
+      // distance to the vehicle's box (works for a bike as for a 12 m helicopter)
+      const l = Vector3.TransformCoordinates(player.position, c.chassis.getWorldMatrix().clone().invert());
+      const dx = Math.max(0, Math.abs(l.x) - c.size[0] / 2), dz = Math.max(0, Math.abs(l.z) - c.size[2] / 2);
+      const d = Math.hypot(dx, dz) + Math.max(0, Math.abs(l.y - 0.5) - 2);
+      if (d < PLAYER.enterCarDistance - 1 && d < bd) { bd = d; best = c; }
     }
     return best;
   };
@@ -139,7 +145,7 @@ async function main(): Promise<void> {
       for (const a of actors) {
         if (!a.alive || !a.enabled || a.hurtT < 0.8) continue;
         const l = Vector3.TransformCoordinates(a.feet.add(new Vector3(0, 0.9, 0)), inv);
-        if (Math.abs(l.x) < c.def.size[0] / 2 + 0.35 && Math.abs(l.z) < c.def.size[2] / 2 + 0.35 && l.y > -0.5 && l.y < 2.2) {
+        if (Math.abs(l.x) < c.size[0] / 2 + 0.35 && Math.abs(l.z) < c.size[2] / 2 + 0.35 && l.y > -0.5 && l.y < 2.2) {
           const v = c.body.getLinearVelocity();
           a.hit(sp * 5, v.normalizeToNew(), 'car', c === driving ? player : null);
         }
@@ -151,14 +157,14 @@ async function main(): Promise<void> {
     const dt = PHYSICS.step;
     if (wasPressed('KeyF')) {
       if (driving) {
-        if (Math.abs(driving.speed) < 4) {
+        if (Math.abs(driving.speed) < 4 || driving.kind === 'boat') {
           player.exitCar(driving.exitPoint(), driving.yaw);
           driving = null;
           clearPressed();
         }
       } else {
         const c = nearestCar();
-        if (c) { driving = c; headDrop = 0; player.enterCar(c.chassis, c.seat()); cam.yaw = c.yaw; clearPressed(); }
+        if (c) { driving = c; headDrop = 0; player.enterCar(c.seatParent, c.seat()); cam.yaw = c.yaw; clearPressed(); }
       }
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
@@ -168,7 +174,7 @@ async function main(): Promise<void> {
     for (const c of cars) {
       if (c === driving) {
         const a = moveAxes();
-        c.step(dt, { throttle: a.y, steer: a.x, handbrake: isDown('Space') }, physics);
+        c.step(dt, { throttle: a.y, steer: a.x, handbrake: isDown('Space'), up: isDown('Space'), down: isDown('ShiftLeft') || isDown('ShiftRight') }, physics);
       } else c.step(dt, null, physics);
     }
     world.update(dt, player.position);
@@ -176,10 +182,14 @@ async function main(): Promise<void> {
 
     // hint text
     const near = !driving && nearestCar();
-    hint = driving ? (Math.abs(driving.speed) < 4 ? 'F : descendre' : '') : near ? `F : monter dans la ${near.def.name}` : '';
+    hint = driving
+      ? (driving.kind === 'heli' ? 'Espace ↑ · Maj ↓' + (Math.abs(driving.speed) < 4 ? ' · F : descendre' : '')
+        : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? 'F : descendre' : '')
+      : near ? `F : monter (${near.name})` : '';
   });
 
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
+  const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
   scene.onBeforeRenderObservable.add(() => {
@@ -189,8 +199,8 @@ async function main(): Promise<void> {
     for (const n of npcs) n.render(dt);
     player.render(dt);
     if (driving) {
-      const t = driving.position.add(new Vector3(0, 1.3, 0));
-      cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body });
+      const t = driving.position.add(new Vector3(0, driving.kind === 'heli' ? 2.5 : 1.3, 0));
+      cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
     } else {
       cam.update(dt, player.position.add(new Vector3(0, CAMERA.height, 0)), undefined, player.alive ? player.aimW : 0);
@@ -199,8 +209,10 @@ async function main(): Promise<void> {
     speedBox.hidden = !driving;
     if (document.body.classList.contains('in-car') !== !!driving) {
       document.body.classList.toggle('in-car', !!driving);
-      jumpBtn.textContent = driving ? 'Frein' : 'Saut';
     }
+    const jl = !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
+    if (jumpBtn.textContent !== jl) { jumpBtn.textContent = jl; sprintBtn.textContent = driving?.kind === 'heli' ? 'Desc.' : 'Sprint'; }
+    document.body.classList.toggle('in-heli', driving?.kind === 'heli');
     if (hintBox.textContent !== hint) hintBox.textContent = hint;
     statT += dt;
     if (statT > 0.5) {
@@ -217,7 +229,7 @@ async function main(): Promise<void> {
       const inv = driving.chassis.computeWorldMatrix(true).clone().invert();
       const top = player.model.nodes.has('HeadTop_End') ? player.bonePos('HeadTop_End') : player.bonePos('Head').add(new Vector3(0, 0.18, 0));
       const head = Vector3.TransformCoordinates(top, inv);
-      headDrop = Math.min(0.6, Math.max(0, headDrop + head.y - (driving.def.roof - 0.07)));
+      headDrop = Math.min(0.6, Math.max(0, headDrop + head.y - (driving.roof - 0.07)));
       player.model.body.position.y = driving.seat().y - headDrop;
     }
   });
@@ -234,6 +246,7 @@ async function main(): Promise<void> {
     const text = w.model ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
     if (weaponBox.textContent !== text) weaponBox.textContent = text;
     cross.hidden = driving !== null || !player.armed || !player.alive;
+    weaponBox.hidden = driving !== null;
     hitMark = Math.max(0, hitMark - dt);
     cross.classList.toggle('hit', hitMark > 0);
     hurtFlash = Math.max(0, hurtFlash - dt);

@@ -28,7 +28,7 @@ export class FollowCam {
    * @param target point to look at (world)
    * @param car when driving: its heading, speed and body (ignored by the wall ray)
    */
-  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody }, aim = 0): void {
+  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody; dist?: number }, aim = 0): void {
     const l = consumeLook();
     const touch = matchMedia('(pointer: coarse)').matches;
     const s = touch ? CAMERA.touchSensitivity / 2.4 : CAMERA.sensitivity;
@@ -45,7 +45,7 @@ export class FollowCam {
         this.pitch += (0.18 - this.pitch) * Math.min(1, dt * 1.5);
       }
     }
-    let want = Math.min(CAMERA.maxDistance, (car ? CAMERA.carDistance : CAMERA.distance) * this.zoom);
+    let want = Math.min(car?.dist ? car.dist * 1.6 : CAMERA.maxDistance, (car ? car.dist ?? CAMERA.carDistance : CAMERA.distance) * this.zoom);
     want += (COMBAT.aimDistance - want) * aim; // closer while aiming
 
     this.target.copyFrom(target);

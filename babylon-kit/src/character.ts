@@ -8,7 +8,7 @@ import {
 } from '@babylonjs/core';
 import { effects } from './combat';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
-import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP } from './config';
+import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP, WATER } from './config';
 
 const UP = new Vector3(0, 1, 0);
 const DOWN = new Vector3(0, -1, 0);
@@ -136,6 +136,7 @@ export class Actor {
   maxHealth: number;
   action: Action | null = null;
   hurtT = 0; // time since last damage
+  swimming = false;
   jumpLock = 0; // after a jump, ignore the ground for a moment (else the take-off is cancelled)
   velocity = new Vector3();
   enabled = true; // false: not simulated (driving, dead and hidden...)
@@ -174,6 +175,22 @@ export class Actor {
     const current = cc.getVelocity();
     const forward = this.forward;
     let out: Vector3;
+    // deep water: swim at the surface (head out), slowly
+    const depth = WATER.level - (cc.getPosition().y - PLAYER.height / 2);
+    this.swimming = depth > 1.3;
+    if (this.swimming) {
+      this.grounded = false;
+      this.airTime = 0;
+      this.desired.copyFrom(wish);
+      if (this.desired.length() > 1.8) this.desired.normalize().scaleInPlace(1.8);
+      out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
+      out.y = Math.max(-1.5, Math.min(1.5, (depth - 1.4) * 3));
+      cc.setVelocity(out);
+      cc.integrate(dt, support, Vector3.ZeroReadOnly);
+      this.velocity.copyFrom(out);
+      this.syncBody();
+      return;
+    }
     if (this.grounded) {
       this.desired.copyFrom(wish);
       out = cc.calculateMovement(dt, forward, support.averageSurfaceNormal, current, support.averageSurfaceVelocity, this.desired, UP);

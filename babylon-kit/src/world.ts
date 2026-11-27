@@ -1,10 +1,12 @@
 // The map: ground, roads, a house you can walk into (two floors, stairs, a door
 // that opens), a garage, tall buildings, a ramp, crates, trees and street lamps.
 import {
-  Scene, Mesh, MeshBuilder, Vector3, Quaternion, Color3, PBRMaterial, Texture, DynamicTexture,
+  Scene, Mesh, MeshBuilder, Vector2, Vector3, Quaternion, Color3, PBRMaterial, Texture, DynamicTexture,
   PhysicsAggregate, PhysicsBody, PhysicsShapeType, PhysicsMotionType, PhysicsPrestepType,
-  PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material,
+  PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
+import { WaterMaterial } from '@babylonjs/materials/water';
+import { WATER, QUALITY } from './config';
 
 export interface World {
   update(dt: number, playerPos: Vector3): void;
@@ -303,11 +305,12 @@ function makeCity(): void {
   asphalt.zOffset = -2; // drawn over the ground without flickering
   const pave = texMat('pave', 'pave.jpg', { rough: 0.9 });
 
-  boxMinMax('ground', -300, -1, -300, 300, 0, 300, grass, { tile: 6, shadow: false, friction: 0.9 });
+  const X1 = WATER.coastX; // the land ends here (sea toward +X)
+  boxMinMax('ground', -300, -1, -300, X1, 0, 300, grass, { tile: 6, shadow: false, friction: 0.9 });
   // roads are drawn just above the ground (the ground carries the physics)
   const road = (x0: number, z0: number, x1: number, z1: number) =>
     boxMinMax('road', x0, 0, z0, x1, 0.012, z1, asphalt, { tile: 8, physics: false, shadow: false });
-  road(-300, -6, 300, 6);
+  road(-300, -6, X1 - 4, 6);
   road(-6, -300, 6, 300);
   road(6, -19, 20, -9); // parking
   road(33, 6, 40, 18); // garage drive
@@ -315,7 +318,7 @@ function makeCity(): void {
   lineMat.zOffset = -4;
   for (let i = -290; i < 290; i += 6) {
     if (Math.abs(i) > 8) {
-      boxMinMax('line', i, 0.012, -0.08, i + 3, 0.02, 0.08, lineMat, { physics: false, shadow: false });
+      if (i + 3 < X1 - 6) boxMinMax('line', i, 0.012, -0.08, i + 3, 0.02, 0.08, lineMat, { physics: false, shadow: false });
       boxMinMax('line', -0.08, 0.012, i, 0.08, 0.02, i + 3, lineMat, { physics: false, shadow: false });
     }
   }
@@ -326,8 +329,8 @@ function makeCity(): void {
     boxMinMax('sidewalk', x0, 0, z0, x1, 0.15, z1, pave, { tile: 2, shadow: false });
   for (const s of [-1, 1]) {
     walk(-300, s * 6, -9, s * 9);
-    walk(9, s * 6, s > 0 ? 33 : 300, s * 9);
-    if (s > 0) walk(40, 6, 300, 9);
+    walk(9, s * 6, s > 0 ? 33 : X1 - 4, s * 9);
+    if (s > 0) walk(40, 6, X1 - 4, 9);
     walk(s * 6, -300, s * 9, s > 0 ? -20 : -9); // gap: parking entrance
     walk(s * 6, 9, s * 9, 300);
   }
@@ -374,6 +377,72 @@ function makeCity(): void {
   }
 }
 
+/** Beach, sea floor, wooden pier, water surface, helipad. */
+function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
+  const X1 = WATER.coastX;
+  const sand = colorMat('sand', '#d9c59b', 0.95);
+  // beach: from the grass down under the water, then the sea floor
+  const run = 40, drop = 4.6, a = Math.atan2(drop, run);
+  box('beach', new Vector3(Math.hypot(run, drop) + 0.4, 1, 800),
+    new Vector3(X1 + run / 2 - 0.5 * Math.sin(a), -drop / 2 - 0.5 * Math.cos(a), 0), sand, { rotZ: -a, shadow: false, friction: 0.9 });
+  boxMinMax('seabed', X1 + run - 1, -drop - 2, -400, 900, -drop, 400, sand, { shadow: false });
+
+  // pier on wooden posts
+  const wood = woodMat();
+  boxMinMax('pier', X1 - 10, 0.12, -24, X1 + 42, 0.36, -20, wood, { tile: 3 });
+  for (let x = X1 - 6; x <= X1 + 42; x += 4) {
+    for (const z of [-23.8, -20.2]) {
+      const p = MeshBuilder.CreateCylinder('post', { height: 6, diameter: 0.28, tessellation: 8 }, scene);
+      p.position.set(x, -2.8, z);
+      p.material = wood;
+      shadows?.addShadowCaster(p, false);
+    }
+  }
+  boxMinMax('rail', X1 + 2, 0.36, -24, X1 + 42, 1.3, -23.9, wood, {});
+
+  // water: reflects the sky, animated ripples (cheap version in low quality)
+  const water = MeshBuilder.CreateGround('sea', { width: 900, height: 900, subdivisions: 4 }, scene);
+  water.position.set(X1 + 440, WATER.level, 0);
+  water.isPickable = false;
+  let mat: WaterMaterial | StandardMaterial;
+  if (QUALITY !== 'low') {
+    const wm = new WaterMaterial('sea', scene, new Vector2(1024, 1024));
+    wm.bumpTexture = new Texture('textures/waterbump.png', scene);
+    wm.windForce = -6;
+    wm.waveHeight = 0;
+    wm.bumpHeight = 0.18;
+    wm.waveLength = 0.08;
+    wm.windDirection = new Vector2(1, 0.6);
+    wm.waterColor = new Color3(0.03, 0.22, 0.32);
+    wm.colorBlendFactor = 0.3;
+    wm.backFaceCulling = true;
+    if (sky) wm.addToRenderList(sky);
+    mat = wm;
+  } else {
+    const sm = new StandardMaterial('sea', scene);
+    sm.diffuseColor = new Color3(0.02, 0.13, 0.2);
+    sm.specularColor = new Color3(0.5, 0.5, 0.5);
+    sm.specularPower = 64;
+    const bump = new Texture('textures/waterbump.png', scene);
+    bump.uScale = bump.vScale = 60;
+    sm.bumpTexture = bump;
+    sm.alpha = 0.92;
+    mat = sm;
+  }
+  water.material = mat;
+
+  // helipad
+  const pad = MeshBuilder.CreateCylinder('helipad', { height: 0.03, diameter: 14, tessellation: 40 }, scene);
+  pad.position.set(44, 0.015, -48);
+  pad.material = colorMat('pad', '#3b3f45', 0.8);
+  pad.receiveShadows = true;
+  const white = colorMat('line', '#f2f2f2', 0.6);
+  boxMinMax('H', 42.2, 0.03, -51, 43, 0.04, -45, white, { physics: false, shadow: false });
+  boxMinMax('H', 45, 0.03, -51, 45.8, 0.04, -45, white, { physics: false, shadow: false });
+  boxMinMax('H', 43, 0.03, -48.4, 45, 0.04, -47.6, white, { physics: false, shadow: false });
+  return mat;
+}
+
 async function makeTrees(): Promise<void> {
   const files = ['models/props/palm.glb', 'models/props/tree.glb'];
   const spots: [number, number][] = [];
@@ -408,17 +477,20 @@ async function makeTrees(): Promise<void> {
 
 // ---------------------------------------------------------------- build
 
-export async function createWorld(s: Scene, sg: ShadowGenerator | null): Promise<World> {
+export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: AbstractMesh | null = null): Promise<World> {
   scene = s;
   shadows = sg;
   makeCity();
   makeHouse();
   makeGarage();
+  const sea = makeSea(sky);
   await makeTrees();
 
   const tmp = new Vector3();
   return {
     update(dt, playerPos) {
+      // low quality sea: ripples slide
+      if (sea instanceof StandardMaterial && sea.bumpTexture) { (sea.bumpTexture as Texture).uOffset += dt * 0.01; (sea.bumpTexture as Texture).vOffset += dt * 0.006; }
       for (const d of doors) {
         const center = tmp.set(d.hinge.x + d.width / 2, d.hinge.y, d.hinge.z);
         const near = Vector3.Distance(center, playerPos) < 2.3;

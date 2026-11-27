@@ -20,6 +20,11 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
   les passants s'enfuient. Les coups de feu les alertent. Une voiture lancée les renverse.
   Chaque balle laisse une blessure collée au corps (elle suit les mouvements), et les blessés saignent.
   Les morts tombent (flaque de sang), puis reviennent après 25 s. Le joueur a de la vie, et revient s'il est KO.
+- **Moto** (Superbike) : même physique que les voitures, tenue droite par la physique, elle penche dans les virages.
+- **Hélicoptère** (sur l'hélisurface « H ») : les rotors démarrent, il décolle, avance en penchant le nez, tourne,
+  et redescend tout seul quand on le quitte. Espace pour monter, Maj pour descendre.
+- **Mer, plage et ponton** à l'est (x > 110) : eau animée qui reflète le ciel. **Vedette** construite en code :
+  elle flotte vraiment (poussée d'Archimède en 8 points), tangue, tourne et peut s'échouer. Si on tombe à l'eau, **on nage**.
 - Une ville : routes, trottoirs, immeubles, lampadaires, arbres, une rampe de saut et une pyramide de caisses.
 - Ombres en cascade, reflets (éclairage par image), ciel, brume, bloom, tone mapping ACES.
 
@@ -62,7 +67,9 @@ src/player.ts    joueur : déplacement, armes, coups, visée
 src/npc.ts       PNJ : promenade, fuite, combat aux poings, tir
 src/combat.ts    tirs (rayon + capsules), coups, effets, sons synthétisés
 src/weapons.ts   armes dans la main (taille réelle, orientées vers la visée)
-src/vehicle.ts   voiture à suspensions par rayons sur un corps Havok
+src/vehicle.ts   voitures et moto (suspensions par rayons) + interface commune Vehicle + « bouclier » anti-traversée
+src/heli.ts      hélicoptère (vol arcade sur un corps Havok)
+src/boat.ts      vedette construite en code, flottaison
 src/camera.ts    caméra 3e personne qui ne traverse pas les murs
 src/input.ts     clavier, souris, tactile
 public/          modèles .glb, textures, environnement, décodeur meshopt (tout est local)

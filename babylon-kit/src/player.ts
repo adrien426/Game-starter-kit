@@ -87,7 +87,7 @@ export class Player extends Actor {
     const fireHeld = isDown('Mouse0'), firePressed = wasPressed('Mouse0'), aimHeld = isDown('Mouse2');
     if (firePressed && this.armed) this.shotQueued = 0.4;
     this.shotQueued -= dt;
-    this.aiming = this.armed && (aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
+    this.aiming = this.armed && !this.swimming && (aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
     this.aimW += ((this.aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 12);
 
     // aim point: what is under the crosshair
@@ -159,6 +159,7 @@ export class Player extends Actor {
   private chooseAnimation(amount: number): void {
     if (this.action) return;
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
+    if (this.swimming) return this.anim.play('Swimming', Math.max(0.6, Math.min(1.3, hs / 1.2)));
     if (this.airTime > 0.15) return this.anim.play('Falling');
     if (this.armed && this.aimW > 0.3) {
       if (hs < 0.4) return this.anim.play(this.weapon.twoHands && this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle');
@@ -214,6 +215,7 @@ export class Player extends Actor {
   enterCar(seatParent: TransformNode, seat: Vector3): void {
     this.driving = true;
     this.enabled = false;
+    this.swimming = false;
     this.action = null;
     this.model.body.parent = seatParent;
     this.model.body.position.copyFrom(seat);

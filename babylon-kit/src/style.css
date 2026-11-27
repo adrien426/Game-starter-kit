@@ -53,5 +53,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
   #status { bottom: auto; top: 40px; }
   /* in a car: only the brake and the door button */
   body.in-car #touch [data-key="Mouse0"], body.in-car #touch [data-key="KeyC"],
-  body.in-car #touch [data-key="KeyX"], body.in-car #touch [data-key="ShiftLeft"] { display: none; }
+  body.in-car #touch [data-key="KeyX"], body.in-car:not(.in-heli) #touch [data-key="ShiftLeft"] { display: none; }
 }

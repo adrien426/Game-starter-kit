@@ -5,7 +5,46 @@ import {
   PhysicsBody, PhysicsMotionType, PhysicsShapeContainer, PhysicsShapeBox, PhysicsRaycastResult, PhysicsEngineV2,
   PBRMaterial, Color3, Material, Node, AbstractMesh,
 } from '@babylonjs/core';
-import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP } from './config';
+import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP, WATER } from './config';
+import type { PhysicsShape } from '@babylonjs/core';
+
+/** What the player can drive: cars, the motorbike, the helicopter, the boat. */
+export interface VehicleControls { throttle: number; steer: number; handbrake: boolean; up: boolean; down: boolean }
+export interface Vehicle {
+  kind: 'car' | 'bike' | 'heli' | 'boat';
+  name: string;
+  size: [number, number, number]; // width, height, length
+  roof: number; // the driver's head stays under it
+  camDistance: number;
+  chassis: TransformNode;
+  seatParent: TransformNode;
+  body: PhysicsBody;
+  speed: number; // m/s, forward
+  readonly position: Vector3;
+  readonly yaw: number;
+  seat(): Vector3;
+  exitPoint(): Vector3;
+  step(dt: number, ctl: VehicleControls | null, engine: PhysicsEngineV2): void;
+  reset(scene: Scene): void;
+}
+
+/**
+ * Invisible ANIMATED copy of a vehicle's shapes that follows it and only touches the
+ * characters: nobody walks through it, and when it moves it pushes them (the real
+ * body ignores the characters: for the physics they would be unmovable walls).
+ */
+export function makeBlocker(scene: Scene, chassis: TransformNode, shapes: PhysicsShape[]): PhysicsBody {
+  const node = new TransformNode('blocker', scene);
+  node.position.copyFrom(chassis.position);
+  node.rotationQuaternion = (chassis.rotationQuaternion ?? Quaternion.Identity()).clone();
+  const c = new PhysicsShapeContainer(scene);
+  for (const p of shapes) { p.filterMembershipMask = CAR_BLOCKER_GROUP; p.filterCollideMask = CHAR_GROUP; c.addChild(p); }
+  c.filterMembershipMask = CAR_BLOCKER_GROUP;
+  c.filterCollideMask = CHAR_GROUP;
+  const b = new PhysicsBody(node, PhysicsMotionType.ANIMATED, false, scene);
+  b.shape = c;
+  return b;
+}
 
 const UP = new Vector3(0, 1, 0);
 const FWD = new Vector3(0, 0, 1);
@@ -32,10 +71,16 @@ interface Wheel {
   grounded: boolean;
 }
 
-export interface CarControls { throttle: number; steer: number; handbrake: boolean }
-
-export class Car {
+export class Car implements Vehicle {
   def: CarType;
+  kind: 'car' | 'bike';
+  name: string;
+  size: [number, number, number];
+  roof: number;
+  camDistance: number;
+  lean!: TransformNode; // bike: leans in turns (the rider too)
+  lean_ = 0;
+  bikeWheels: { f?: TransformNode; r?: TransformNode } = {};
   chassis: TransformNode;
   body: PhysicsBody;
   root: TransformNode;
@@ -51,6 +96,11 @@ export class Car {
 
   private constructor(def: CarType, chassis: TransformNode, body: PhysicsBody, root: TransformNode) {
     this.def = def;
+    this.kind = def.bike ? 'bike' : 'car';
+    this.name = def.name;
+    this.size = def.size;
+    this.roof = def.roof;
+    this.camDistance = def.bike ? 5.5 : 7.5;
     this.chassis = chassis;
     this.body = body;
     this.root = root;
@@ -64,7 +114,9 @@ export class Car {
     const chassis = new TransformNode('car-' + type, scene);
     chassis.position.set(x, 0.05, z);
     chassis.rotationQuaternion = Quaternion.FromEulerAngles(0, heading, 0);
-    root.parent = chassis;
+    const lean = new TransformNode('lean', scene);
+    lean.parent = chassis;
+    root.parent = lean;
 
     // materials by role (names from the GTA5 project): paint, glass, lights
     const color = def.police ? '#f4f6f8' : PAINTS[paintIndex++ % PAINTS.length];
@@ -118,15 +170,7 @@ export class Car {
     // Blocker: an invisible ANIMATED copy that follows the car and only touches the
     // characters. They cannot walk through the car, and a moving car pushes them
     // (the real body ignores them: for the physics they would be unmovable walls).
-    const blockerNode = new TransformNode('carBlocker', scene);
-    blockerNode.position.copyFrom(chassis.position);
-    blockerNode.rotationQuaternion = chassis.rotationQuaternion!.clone();
-    const blockShape = new PhysicsShapeContainer(scene);
-    for (const p of boxes()) { p.filterMembershipMask = CAR_BLOCKER_GROUP; p.filterCollideMask = CHAR_GROUP; blockShape.addChild(p); }
-    blockShape.filterMembershipMask = CAR_BLOCKER_GROUP;
-    blockShape.filterCollideMask = CHAR_GROUP;
-    const blocker = new PhysicsBody(blockerNode, PhysicsMotionType.ANIMATED, false, scene);
-    blocker.shape = blockShape;
+    const blocker = makeBlocker(scene, chassis, boxes());
     shape.material = { friction: 0.3, restitution: 0.1 };
     // the car goes through the characters' capsules: hitting people is handled in main.ts
     shape.filterCollideMask = NOT_CHARS;
@@ -146,6 +190,11 @@ export class Car {
     const car = new Car(def, chassis, body, root);
     car.tail = tail;
     car.blocker = blocker;
+    car.lean = lean;
+    if (def.bike) {
+      const find = (n: string) => root.getDescendants(false).find((x: Node) => x.name === n) as TransformNode | undefined;
+      car.bikeWheels = { f: find('wheelF'), r: find('wheelR') };
+    }
 
     // wheels: the glb has one "wheel" node, cloned on the 4 corners
     const src = root.getDescendants(false).find((n: Node) => n.name === 'wheel') as TransformNode | undefined;
@@ -183,7 +232,7 @@ export class Car {
   }
 
   /** One physics step. ctl = null: parked (hand brake on). */
-  step(dt: number, ctl: CarControls | null, engine: PhysicsEngineV2): void {
+  step(dt: number, ctl: VehicleControls | null, engine: PhysicsEngineV2): void {
     const def = this.def, S = SUSPENSION;
     const mtx = this.chassis.computeWorldMatrix(true);
     const up = Vector3.TransformNormal(UP, mtx).normalize();
@@ -285,6 +334,12 @@ export class Car {
     if (sp > 0.1) this.body.applyImpulse(v.scale(-S.dragCoef * sp * dt), com);
     if (hits.some((_, i) => this.wheels[i].grounded)) this.body.applyImpulse(up.scale(-0.8 * sp * sp * dt), com);
 
+    // under water: heavy drag, the engine drowns
+    const sub = WATER.level - this.chassis.position.y;
+    this.body.setLinearDamping(sub > 0.3 ? 1.5 : 0.02);
+
+    if (def.bike) this.bikeStep(dt, fwd, right);
+
     // visuals: suspension, steering (mirrored glTF space), rolling
     for (const wh of this.wheels) {
       wh.pivot.position.y = wh.attach.y - wh.susp;
@@ -295,6 +350,30 @@ export class Car {
     // the character blocker follows the car (it moves with a velocity: it pushes)
     this.blocker?.setTargetTransform(this.chassis.position, this.chassis.rotationQuaternion!);
   }
+
+  /**
+   * Motorbike: the physics body stays upright (roll corrected every step), only the
+   * model leans into the turn, like a rider would.
+   */
+  private bikeStep(dt: number, fwd: Vector3, right: Vector3): void {
+    const w = this.body.getAngularVelocity();
+    const roll = Math.asin(Math.max(-1, Math.min(1, Vector3.Dot(right, UP))));
+    const rollRate = Vector3.Dot(w, fwd);
+    const pitchRate = Vector3.Dot(w, right);
+    // upright: cancel the roll, calm down wheelies / nose dives
+    w.addInPlace(fwd.scale((-roll * 10 - rollRate) * Math.min(1, dt * 12)));
+    w.addInPlace(right.scale(-pitchRate * Math.min(1, dt * 3)));
+    this.body.setAngularVelocity(w);
+    // visual lean toward the inside of the turn
+    const target = -this.steer * Math.min(1, Math.abs(this.speed) / 8) * 1.4;
+    this.lean_ += (Math.max(-0.7, Math.min(0.7, target)) - this.lean_) * Math.min(1, dt * 5);
+    this.lean.rotation.z = this.lean_;
+    const { f, r } = this.bikeWheels;
+    if (f) { f.rotation.x = this.wheels[0].spin; f.rotation.y = -this.steer; }
+    if (r) r.rotation.x = this.wheels[2].spin;
+  }
+
+  get seatParent(): TransformNode { return this.lean; }
 
   /** Put the car back on its wheels, same place, same heading. */
   reset(scene: Scene): void {

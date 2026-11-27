@@ -48,6 +48,7 @@ export interface CarType {
   wheelY: number;
   seat: [number, number, number]; // driver feet, model space (glTF)
   roof: number; // inside height of the roof: the driver's head is kept under it
+  bike?: boolean; // two wheels: kept upright by the physics, leans in turns (visual)
   mass: number;
   engineForce: number; // N at the wheels
   topSpeedKmh: number;
@@ -66,6 +67,11 @@ export const CARS: Record<string, CarType> = {
     name: 'Sportive', model: 'models/vehicles/nsx.glb',
     size: [1.95, 1.07, 4.45], wheelRadius: 0.329, wheelX: 0.8, wheelZ: 1.32, wheelY: 0.329,
     seat: [-0.38, 0.0, -0.25], roof: 1.13, mass: 1400, engineForce: 11000, topSpeedKmh: 220, grip: 1.5,
+  },
+  h2r: {
+    name: 'Superbike', model: 'models/vehicles/h2r.glb', bike: true,
+    size: [0.6, 1.2, 2.4], wheelRadius: 0.39, wheelX: 0.22, wheelZ: 0.88, wheelY: 0.39,
+    seat: [0, 0.45, -0.25], roof: 9, mass: 300, engineForce: 4200, topSpeedKmh: 210, grip: 1.6,
   },
   volvo: {
     name: 'Police', model: 'models/vehicles/volvo.glb', police: true,
@@ -92,7 +98,27 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['nsx', 12.7, -16, 0],
   ['volvo', 16.2, -16, 0],
   ['nsx', 36.5, 24, Math.PI], // in the garage
+  ['h2r', 19.6, -16, 0],
 ];
+
+// ---------------------------------------------------------------- sea, helicopter, boat
+
+export const WATER = {
+  level: -0.4, // sea surface height
+  coastX: 110, // land ends here, the beach goes down into the sea toward +X
+};
+
+export const HELI = {
+  name: 'Hélicoptère', model: 'models/vehicles/heli.glb',
+  seat: [0.45, 1.05, 2.1] as [number, number, number], roof: 3.15,
+  mass: 1800, maxSpeed: 55, maxClimb: 10, yawRate: 1.3,
+  spawn: [44, -48, -Math.PI / 2] as [number, number, number],
+};
+
+export const BOAT = {
+  name: 'Vedette', length: 6.6, beam: 2.4, mass: 1100, thrust: 6000, topSpeedKmh: 70,
+  spawn: [134, -17.4, Math.PI / 2] as [number, number, number], // along the pier
+};
 
 export const PLAYER_SPAWN: [number, number, number] = [11, 0.2, -23];
 
