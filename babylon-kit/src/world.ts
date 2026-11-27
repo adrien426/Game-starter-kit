@@ -2,7 +2,7 @@
 // that opens), a garage, tall buildings, a ramp, crates, trees and street lamps.
 import {
   Scene, Mesh, MeshBuilder, Vector2, Vector3, Quaternion, Color3, PBRMaterial, Texture, DynamicTexture,
-  PhysicsAggregate, PhysicsBody, PhysicsShapeType, PhysicsMotionType, PhysicsPrestepType,
+  PhysicsAggregate, PhysicsBody, PhysicsShapeType, PhysicsMotionType,
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
@@ -10,6 +10,7 @@ import { WATER, QUALITY } from './config';
 
 export interface World {
   update(dt: number, playerPos: Vector3): void;
+  hint: string; // e.g. "elevator: stay on it"
 }
 
 let scene: Scene;
@@ -194,8 +195,7 @@ function makeDoor(hinge: Vector3, width: number, height: number): void {
   knob.material = colorMat('brass', '#c9a24a', 0.25, 1);
   const agg = new PhysicsAggregate(mesh, PhysicsShapeType.BOX, { mass: 0 }, scene);
   agg.body.setMotionType(PhysicsMotionType.ANIMATED);
-  agg.body.disablePreStep = false;
-  agg.body.setPrestepType(PhysicsPrestepType.ACTION); // follows the mesh and pushes what it touches
+  // moved with setTargetTransform: the body reaches it with a velocity (pushes what it touches)
   doors.push({ mesh, body: agg.body, hinge: hinge.clone(), width, angle: 0 });
 }
 
@@ -288,6 +288,154 @@ function makeGarage(): void {
   function win(a: number, b: number): Opening { return { a, b, bottom: 1.2, top: 2.4 }; }
 }
 
+// ---------------------------------------------------------------- towers you can enter
+
+interface SlidingDoor { panels: { mesh: Mesh; body: PhysicsBody; closed: Vector3; open: Vector3 }[]; center: Vector3; t: number }
+interface Elevator { mesh: Mesh; body: PhysicsBody; x: number; z: number; half: number; bottom: number; top: number; y: number; target: number; wait: number; armed: boolean }
+const slidingDoors: SlidingDoor[] = [];
+const elevators: Elevator[] = [];
+
+/**
+ * Tower: a lobby you can walk into (automatic glass door, reception, sofas, plants,
+ * ceiling lights) and an elevator at the back that takes you to the roof.
+ * Built in a local frame (front = local -Z, toward the nearest road), turned by
+ * quarter turns so every box stays axis-aligned.
+ */
+function makeTower(x: number, z: number, w: number, d: number, h: number, variant: number): void {
+  // which side faces the nearest road (roads run along x = 0 and z = 0)
+  const k = Math.abs(z) - d / 2 < Math.abs(x) - w / 2 ? (z > 0 ? 0 : 2) : (x > 0 ? 1 : 3);
+  const hw = k % 2 ? d / 2 : w / 2, hd = k % 2 ? w / 2 : d / 2;
+  const toWorld = (lx: number, lz: number): [number, number] =>
+    k === 0 ? [x + lx, z + lz] : k === 1 ? [x + lz, z - lx] : k === 2 ? [x - lx, z - lz] : [x - lz, z + lx];
+  const B = (name: string, lx0: number, y0: number, lz0: number, lx1: number, y1: number, lz1: number, mat: Material, o: BoxOpts = {}) => {
+    const [ax, az] = toWorld(lx0, lz0), [bx, bz] = toWorld(lx1, lz1);
+    return boxMinMax(name, Math.min(ax, bx), y0, Math.min(az, bz), Math.max(ax, bx), y1, Math.max(az, bz), mat, o);
+  };
+  const T = 0.35, LH = 4.6;
+  const facade = facadeMat(variant);
+  const stone = colorMat('lobbyStone', '#bdb6aa', 0.6);
+  const floorMat = colorMat('lobbyFloor', '#a39d92', 0.3); // polished stone
+  const glass = colorMat('glass', '#6f8fa8', 0.04, 0.1, 0.28);
+  const dark = colorMat('dark', '#30343b', 0.6);
+  const shaftX = 1.45, SZ0 = hd - T - 2.9, SZ1 = hd - T; // elevator shaft (local)
+
+  // floor
+  B('lobbyFloor', -hw, 0, -hd, hw, 0.08, hd, floorMat, { tile: 2, shadow: false });
+  // walls of the lobby (front: door + shop windows, sides: windows, back: solid)
+  const wallL = (axis: 'x' | 'z', c: number, s0: number, s1: number, ops: Opening[]) => {
+    const seg = (a: number, b: number, y0: number, y1: number, m: Material = stone, t = T) => {
+      if (b - a < 0.01 || y1 - y0 < 0.01) return;
+      if (axis === 'x') B('lobbyWall', a, y0, c - t / 2, b, y1, c + t / 2, m, { tile: 2.5, shadow: m !== glass });
+      else B('lobbyWall', c - t / 2, y0, a, c + t / 2, y1, b, m, { tile: 2.5, shadow: m !== glass });
+    };
+    let cur = s0;
+    for (const op of [...ops].sort((p, q) => p.a - q.a)) {
+      seg(cur, op.a, 0, LH);
+      seg(op.a, op.b, 0, op.bottom);
+      seg(op.a, op.b, op.top, LH);
+      if (op.bottom > 0) seg(op.a, op.b, op.bottom, op.top, glass, 0.05);
+      cur = op.b;
+    }
+    seg(cur, s1, 0, LH);
+  };
+  const shop = (a: number, b: number): Opening => ({ a, b, bottom: 0.45, top: 3.9 });
+  wallL('x', -hd + T / 2, -hw, hw, [shop(-hw + 0.9, -2.3), { a: -1.7, b: 1.7, bottom: 0, top: 3.3 }, shop(2.3, hw - 0.9)]);
+  wallL('x', hd - T / 2, -hw, hw, []);
+  wallL('z', -hw + T / 2, -hd + T, hd - T, [shop(-hd + 1.2, Math.min(hd - 4.5, -hd + 8))]);
+  wallL('z', hw - T / 2, -hd + T, hd - T, [shop(-hd + 1.2, Math.min(hd - 4.5, -hd + 8))]);
+
+  // ceiling, floors above (solid), roof: all with a hole for the elevator shaft
+  const withHole = (name: string, y0: number, y1: number, m: Material, tile: number, shadow = true) => {
+    B(name, -hw, y0, -hd, hw, y1, SZ0, m, { tile, shadow });
+    B(name, -hw, y0, SZ0, -shaftX, y1, hd, m, { tile, shadow });
+    B(name, shaftX, y0, SZ0, hw, y1, hd, m, { tile, shadow });
+    B(name, -shaftX, y0, SZ1, shaftX, y1, hd, m, { tile, shadow });
+  };
+  withHole('ceiling', LH, LH + 0.3, stone, 3, false);
+  withHole('tower', LH + 0.3, h, facade, 12);
+  const roofMat = colorMat('roof', '#5b5f66', 0.8);
+  withHole('roof', h, h + 0.4, roofMat, 3);
+  // parapet and railings around the shaft on the roof
+  B('parapet', -hw, h + 0.4, -hd, hw, h + 1.4, -hd + 0.25, roofMat);
+  B('parapet', -hw, h + 0.4, hd - 0.25, hw, h + 1.4, hd, roofMat);
+  B('parapet', -hw, h + 0.4, -hd, -hw + 0.25, h + 1.4, hd, roofMat);
+  B('parapet', hw - 0.25, h + 0.4, -hd, hw, h + 1.4, hd, roofMat);
+  B('rail', -shaftX - 0.08, h + 0.4, SZ0, -shaftX, h + 1.4, SZ1, dark);
+  B('rail', shaftX, h + 0.4, SZ0, shaftX + 0.08, h + 1.4, SZ1, dark);
+  // shaft walls in the lobby, with the elevator doorway
+  const steel = colorMat('steel', '#9aa3ad', 0.25, 0.9);
+  B('shaft', -shaftX - 0.2, 0, SZ0, -shaftX, LH, SZ1, steel);
+  B('shaft', shaftX, 0, SZ0, shaftX + 0.2, LH, SZ1, steel);
+  B('shaft', -shaftX - 0.2, 2.7, SZ0 - 0.2, shaftX + 0.2, LH, SZ0, steel);
+  B('shaft', -shaftX - 0.2, 0, SZ0 - 0.2, -1.0, 2.7, SZ0, steel);
+  B('shaft', 1.0, 0, SZ0 - 0.2, shaftX + 0.2, 2.7, SZ0, steel);
+
+  // the elevator platform (moves with the player on it)
+  const [ex, ez] = toWorld(0, (SZ0 + SZ1) / 2);
+  const plat = MeshBuilder.CreateBox('elevator', { width: 2.75, height: 0.2, depth: 2.75 }, scene);
+  plat.position.set(ex, 0, ez);
+  plat.material = colorMat('elevatorFloor', '#3c4148', 0.4, 0.6);
+  plat.receiveShadows = true;
+  const pa = new PhysicsAggregate(plat, PhysicsShapeType.BOX, { mass: 0 }, scene);
+  pa.body.setMotionType(PhysicsMotionType.ANIMATED);
+  // moved with setTargetTransform: the controller rides it smoothly
+  const glow = MeshBuilder.CreateBox('elevatorLight', { width: 2.0, height: 0.04, depth: 2.0 }, scene);
+  glow.parent = plat;
+  glow.position.y = 0.1;
+  const gm = colorMat('elevatorGlow', '#bfe3ff', 0.5);
+  gm.emissiveColor = new Color3(0.35, 0.55, 0.75);
+  glow.material = gm;
+  elevators.push({ mesh: plat, body: pa.body, x: ex, z: ez, half: 1.3, bottom: -0.02, top: h + 0.3, y: -0.02, target: -0.02, wait: 0, armed: true });
+
+  // furniture: reception desk, sofas, plants, rug, ceiling lights
+  const wood = woodMat();
+  const fabric = colorMat('lobbyFabric', ['#7a3b3b', '#3d6e8f', '#556b2f', '#5b4a7a'][variant % 4], 0.95);
+  B('desk', hw - 4.6, 0.08, -hd + 2.6, hw - 1.4, 1.1, -hd + 3.4, wood, {});
+  B('deskTop', hw - 4.7, 1.1, -hd + 2.5, hw - 1.3, 1.16, -hd + 3.5, colorMat('granite', '#202226', 0.15), {});
+  B('sofa', -hw + 1.0, 0.08, -2.2, -hw + 2.0, 0.55, 2.2, fabric, {});
+  B('sofaBack', -hw + 0.6, 0.08, -2.2, -hw + 1.0, 1.05, 2.2, fabric, {});
+  B('table', -hw + 2.6, 0.08, -1.0, -hw + 3.8, 0.5, 1.0, dark, {});
+  B('rug', -hw + 0.8, 0.08, -3, -hw + 5, 0.1, 3, colorMat('rug', '#8c7a5b', 1), { physics: false, shadow: false });
+  const leaves = colorMat('leaves', '#2f6b2a', 0.9);
+  for (const [px, pz] of [[-hw + 1, -hd + 1], [hw - 1, -hd + 1], [-hw + 1, hd - 1.2], [hw - 1, hd - 1.2]]) {
+    const [wx, wz] = toWorld(px, pz);
+    const pot = MeshBuilder.CreateCylinder('pot', { height: 0.6, diameterTop: 0.6, diameterBottom: 0.45 }, scene);
+    pot.position.set(wx, 0.38, wz);
+    pot.material = stone;
+    new PhysicsAggregate(pot, PhysicsShapeType.CYLINDER, { mass: 0 }, scene);
+    const leaf = MeshBuilder.CreateSphere('plant', { diameter: 1.1, segments: 6 }, scene);
+    leaf.position.set(wx, 1.15, wz);
+    leaf.scaling.y = 1.3;
+    leaf.material = leaves;
+  }
+  const lamp = colorMat('ceilingLight', '#fffaf0', 0.5);
+  lamp.emissiveColor = new Color3(1, 0.95, 0.85);
+  for (let lx = -hw + 3; lx <= hw - 3; lx += 4.5)
+    for (let lz = -hd + 3; lz <= SZ0 - 1; lz += 4.5)
+      B('ceilingLight', lx - 0.8, LH - 0.04, lz - 0.8, lx + 0.8, LH, lz + 0.8, lamp, { physics: false, shadow: false });
+
+  // automatic sliding glass doors
+  const panelMat = colorMat('doorGlass', '#8fb3c9', 0.05, 0.2, 0.35);
+  const frame = colorMat('doorFrame', '#2b2f36', 0.35, 0.9);
+  const [dcx, dcz] = toWorld(0, -hd + T / 2);
+  const door: SlidingDoor = { panels: [], center: new Vector3(dcx, 1.0, dcz), t: 0 };
+  for (const side of [-1, 1]) {
+    const [cx, cz] = toWorld(side * 0.85, -hd + T / 2);
+    const [ox, oz] = toWorld(side * 2.35, -hd + T / 2);
+    const m = MeshBuilder.CreateBox('slideDoor', k % 2 ? { width: 0.06, height: 3.2, depth: 1.7 } : { width: 1.7, height: 3.2, depth: 0.06 }, scene);
+    m.position.set(cx, 1.68, cz);
+    m.material = panelMat;
+    const fr = MeshBuilder.CreateBox('doorFrame', k % 2 ? { width: 0.08, height: 0.12, depth: 1.7 } : { width: 1.7, height: 0.12, depth: 0.08 }, scene);
+    fr.parent = m;
+    fr.position.y = 1.55;
+    fr.material = frame;
+    const agg = new PhysicsAggregate(m, PhysicsShapeType.BOX, { mass: 0 }, scene);
+    agg.body.setMotionType(PhysicsMotionType.ANIMATED);
+    door.panels.push({ mesh: m, body: agg.body, closed: new Vector3(cx, 1.68, cz), open: new Vector3(ox, 1.68, oz) });
+  }
+  slidingDoors.push(door);
+}
+
 // ---------------------------------------------------------------- city
 
 function dynamicBox(pos: Vector3, s: number, mass: number, mat: Material): void {
@@ -342,10 +490,7 @@ function makeCity(): void {
     [62, 30, 16, 16, 34], [25, 62, 20, 14, 20], [62, 62, 16, 16, 52],
     [62, -50, 18, 18, 28], [24, -64, 16, 12, 16],
   ];
-  blocks.forEach(([x, z, w, d, h], i) => {
-    box('building', new Vector3(w, h, d), new Vector3(x, h / 2, z), facadeMat(i), { tile: 12 });
-    boxMinMax('rooftop', x - w / 2 - 0.2, h, z - d / 2 - 0.2, x + w / 2 + 0.2, h + 0.5, z + d / 2 + 0.2, colorMat('roof', '#5b5f66', 0.8));
-  });
+  blocks.forEach(([x, z, w, d, h], i) => makeTower(x, z, w, d, h, i));
 
   // jump ramp, rising toward -Z
   const ramp = colorMat('ramp', '#d35400', 0.5);
@@ -487,8 +632,35 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   await makeTrees();
 
   const tmp = new Vector3();
-  return {
+  const world: World = {
+    hint: '',
     update(dt, playerPos) {
+      world.hint = '';
+      // sliding doors open when someone comes close
+      for (const sd of slidingDoors) {
+        const near = Vector3.Distance(sd.center, playerPos) < 4;
+        sd.t = Math.max(0, Math.min(1, sd.t + (near ? 1 : -1) * dt * 1.8));
+        const e = sd.t * sd.t * (3 - 2 * sd.t);
+        for (const p of sd.panels) p.body.setTargetTransform(Vector3.Lerp(p.closed, p.open, e), Quaternion.Identity());
+      }
+      // elevators: stay 1 s on the platform and it goes to the other end
+      for (const el of elevators) {
+        const on = Math.abs(playerPos.x - el.x) < el.half && Math.abs(playerPos.z - el.z) < el.half && Math.abs(playerPos.y - (el.y + 0.1)) < 0.6;
+        const moving = el.y !== el.target;
+        // after a trip, the player must step off and back on to call it again
+        if (!on) { el.wait = 0; el.armed = true; }
+        if (on && !moving && el.armed) {
+          el.wait += dt;
+          world.hint = el.target === el.top ? 'Ascenseur : reste dessus pour descendre' : 'Ascenseur : reste dessus pour monter sur le toit';
+          if (el.wait > 1) { el.target = el.target === el.top ? el.bottom : el.top; el.wait = 0; el.armed = false; }
+        }
+        if (moving) {
+          const dy = el.target - el.y;
+          el.y += Math.sign(dy) * Math.min(Math.abs(dy), dt * 3.5);
+          if (on) world.hint = 'Ascenseur…';
+        }
+        el.body.setTargetTransform(new Vector3(el.x, el.y, el.z), Quaternion.Identity());
+      }
       // low quality sea: ripples slide
       if (sea instanceof StandardMaterial && sea.bumpTexture) { (sea.bumpTexture as Texture).uOffset += dt * 0.01; (sea.bumpTexture as Texture).vOffset += dt * 0.006; }
       for (const d of doors) {
@@ -498,10 +670,10 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
         d.angle += Math.sign(target - d.angle) * Math.min(Math.abs(target - d.angle), dt * 2.2);
         // opens inward (+Z): rotation of -angle around Y
         const pos = new Vector3(d.hinge.x + Math.cos(d.angle) * d.width / 2, d.hinge.y + d.mesh.getBoundingInfo().boundingBox.extendSize.y, d.hinge.z + Math.sin(d.angle) * d.width / 2);
-        // the ANIMATED body follows the mesh (pre-step ACTION): it pushes what it touches
-        d.mesh.position.copyFrom(pos);
-        Quaternion.RotationAxisToRef(Vector3.Up(), -d.angle, d.mesh.rotationQuaternion!);
+        // the ANIMATED body moves there with a velocity: it pushes what it touches
+        d.body.setTargetTransform(pos, Quaternion.RotationAxis(Vector3.Up(), -d.angle));
       }
     },
   };
+  return world;
 }

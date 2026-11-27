@@ -4,7 +4,7 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, AnimationGroup, AssetContainer, LoadAssetContainerAsync,
   ShadowGenerator, PhysicsCharacterController, CharacterSupportedState, AbstractMesh, Node,
-  Mesh, MeshBuilder, PBRMaterial, Color3,
+  PBRMaterial, DynamicTexture, MeshUVSpaceRenderer,
 } from '@babylonjs/core';
 import { effects } from './combat';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
@@ -25,6 +25,7 @@ export interface CharacterModel {
   body: TransformNode; // feet position + facing
   nodes: Map<string, TransformNode>; // bones by name (Hips, RightHand...)
   groups: Record<string, AnimationGroup>;
+  meshes: AbstractMesh[]; // skinned meshes (wounds are painted into them)
 }
 
 /** Loads (or clones) a character and binds the animation library to its bones. */
@@ -36,7 +37,9 @@ export async function loadCharacter(scene: Scene, shadows: ShadowGenerator | nul
   root.parent = body;
   const nodes = new Map<string, TransformNode>();
   root.getDescendants(false).forEach((n: Node) => { if (n instanceof TransformNode && !nodes.has(n.name)) nodes.set(n.name, n); });
+  const meshes: AbstractMesh[] = [];
   root.getChildMeshes(false).forEach((m: AbstractMesh) => {
+    if (m.getTotalVertices() > 0) meshes.push(m);
     m.receiveShadows = true;
     m.alwaysSelectAsActiveMesh = true; // skinned meshes have stale bounds
     shadows?.addShadowCaster(m, false);
@@ -54,7 +57,7 @@ export async function loadCharacter(scene: Scene, shadows: ShadowGenerator | nul
     }
     groups[g.name] = ag;
   }
-  return { body, nodes, groups };
+  return { body, nodes, groups, meshes };
 }
 
 /** Clip length in seconds. */
@@ -120,9 +123,38 @@ const WOUND_BONES: [string, string, number][] = [
   ['LeftUpLeg', 'LeftLeg', 0.085], ['LeftLeg', 'LeftFoot', 0.06],
   ['RightUpLeg', 'RightLeg', 0.085], ['RightLeg', 'RightFoot', 0.06],
 ];
-let woundMat: PBRMaterial | null = null;
-let woundEdgeMat: PBRMaterial | null = null;
-const MAX_WOUNDS = 14;
+let bloodTex: DynamicTexture | null = null;
+
+/** Blood splatter drawn once: dark wet centre, irregular edge, droplets. */
+function bloodTexture(scene: Scene): DynamicTexture {
+  if (bloodTex) return bloodTex;
+  const S = 256, t = new DynamicTexture('bloodSplat', { width: S, height: S }, scene, true);
+  const g = t.getContext() as CanvasRenderingContext2D;
+  g.clearRect(0, 0, S, S);
+  const blob = (x: number, y: number, r: number, a: number) => {
+    const gr = g.createRadialGradient(x, y, 0, x, y, r);
+    gr.addColorStop(0, `rgba(70, 0, 0, ${a})`);
+    gr.addColorStop(0.55, `rgba(115, 4, 4, ${a * 0.9})`);
+    gr.addColorStop(1, 'rgba(120, 6, 6, 0)');
+    g.fillStyle = gr;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  };
+  blob(S / 2, S / 2, S * 0.28, 1);
+  for (let i = 0; i < 9; i++) { // irregular edge
+    const a = Math.random() * Math.PI * 2, d = S * (0.12 + Math.random() * 0.12);
+    blob(S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d, S * (0.07 + Math.random() * 0.08), 0.9);
+  }
+  for (let i = 0; i < 14; i++) { // droplets
+    const a = Math.random() * Math.PI * 2, d = S * (0.25 + Math.random() * 0.2);
+    blob(S / 2 + Math.cos(a) * d, S / 2 + Math.sin(a) * d, S * (0.012 + Math.random() * 0.025), 0.85);
+  }
+  g.fillStyle = 'rgba(25, 0, 0, 0.9)'; // the hole
+  g.beginPath(); g.arc(S / 2, S / 2, S * 0.045, 0, Math.PI * 2); g.fill();
+  t.hasAlpha = true;
+  t.update();
+  bloodTex = t;
+  return t;
+}
 
 /** Anything with a capsule that moves with Havok's character controller. */
 export class Actor {
@@ -143,7 +175,7 @@ export class Actor {
   radius = PLAYER.radius;
   height = PLAYER.height;
   private desired = new Vector3();
-  wounds: Mesh[] = [];
+  wounds: { bone: TransformNode; local: Vector3 }[] = [];
   private dripT = 0;
 
   constructor(scene: Scene, model: CharacterModel, spawn: Vector3, maxHealth: number) {
@@ -177,14 +209,14 @@ export class Actor {
     let out: Vector3;
     // deep water: swim at the surface (head out), slowly
     const depth = WATER.level - (cc.getPosition().y - PLAYER.height / 2);
-    this.swimming = depth > 1.3;
+    this.swimming = depth > (this.swimming ? 0.95 : 1.1); // a little hysteresis: no flicker at the edge
     if (this.swimming) {
       this.grounded = false;
       this.airTime = 0;
       this.desired.copyFrom(wish);
       if (this.desired.length() > 1.8) this.desired.normalize().scaleInPlace(1.8);
       out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
-      out.y = Math.max(-1.5, Math.min(1.5, (depth - 1.4) * 3));
+      out.y = Math.max(-1.5, Math.min(1.5, (depth - 1.2) * 3));
       cc.setVelocity(out);
       cc.integrate(dt, support, Vector3.ZeroReadOnly);
       this.velocity.copyFrom(out);
@@ -285,11 +317,14 @@ export class Actor {
   }
 
   /**
-   * Bullet wound at a world point: a dark wet spot glued to the closest bone,
-   * so it follows the body when it moves (and stays on the dead body).
+   * Bullet wound: a blood stain painted INTO the textures of the character
+   * (clothes and skin) where the bullet hit (Babylon's MeshUVSpaceRenderer
+   * projects a texture in the mesh UV space, skinning included). It is part of
+   * the texture, so it follows every movement and stays on the dead body.
    */
   addWound(hit: Vector3): void {
     const scene = this.model.body.getScene();
+    // closest body part: the stain is projected on the skin, not on the capsule
     let best: { bone: TransformNode; c: Vector3; r: number; d: number } | null = null;
     for (const [a, b, r] of WOUND_BONES) {
       const bone = this.model.nodes.get(a), next = this.model.nodes.get(b);
@@ -301,49 +336,28 @@ export class Actor {
       if (!best || d < best.d) best = { bone, c, r, d };
     }
     if (!best) return;
-    // on the skin: from the bone axis toward the impact, at the flesh radius
     const n = hit.subtract(best.c);
     if (n.lengthSquared() < 1e-6) n.copyFrom(this.forward.scale(-1));
     n.normalize();
-    const world = best.c.add(n.scale(best.r * 0.92));
-    if (!woundMat) {
-      woundMat = new PBRMaterial('wound', scene);
-      woundMat.albedoColor = new Color3(0.16, 0.005, 0.005);
-      woundMat.roughness = 0.25; // wet
-      woundMat.metallic = 0;
-      woundEdgeMat = new PBRMaterial('woundEdge', scene);
-      woundEdgeMat.albedoColor = new Color3(0.4, 0.02, 0.02);
-      woundEdgeMat.roughness = 0.5;
-      woundEdgeMat.metallic = 0;
+    const surface = best.c.add(n.scale(best.r));
+    const tex = bloodTexture(scene);
+    const size = 0.13 + Math.random() * 0.06;
+    for (const m of this.model.meshes) {
+      if (!m.decalMap) {
+        m.decalMap = new MeshUVSpaceRenderer(m, scene, { width: 512, height: 512 });
+        const mat = m.material as (PBRMaterial & { decalMap?: { isEnabled: boolean } }) | null;
+        if (mat?.decalMap) mat.decalMap.isEnabled = true;
+      }
+      m.decalMap.renderTexture(tex, surface, n, new Vector3(size, size, best.r * 2.2), Math.random() * Math.PI * 2);
     }
-    // bone space (the bone is under the glTF mirror node: do the maths in its space)
+    // remembered (bone space) for the blood drops
     const inv = best.bone.computeWorldMatrix(true).clone().invert();
-    const local = Vector3.TransformCoordinates(world, inv);
-    const nLocal = Vector3.TransformNormal(n, inv).normalize();
-    const holder = new Mesh('wound', scene);
-    holder.parent = best.bone;
-    holder.position.copyFrom(local);
-    holder.rotationQuaternion = new Quaternion();
-    Quaternion.FromUnitVectorsToRef(new Vector3(0, 0, 1), nLocal, holder.rotationQuaternion);
-    const s = 1 / Math.max(1e-6, Vector3.TransformNormal(new Vector3(1, 0, 0), best.bone.getWorldMatrix()).length()); // undo bone scale
-    // stain (flat, irregular) + darker hole in the middle
-    const stain = MeshBuilder.CreateSphere('stain', { diameter: 0.15 + Math.random() * 0.07, segments: 6 }, scene);
-    stain.parent = holder;
-    stain.scaling.set(s * (0.8 + Math.random() * 0.4), s * (0.8 + Math.random() * 0.4), s * 0.12);
-    stain.rotation.z = Math.random() * Math.PI;
-    stain.material = woundEdgeMat;
-    const hole = MeshBuilder.CreateSphere('hole', { diameter: 0.055, segments: 6 }, scene);
-    hole.parent = holder;
-    hole.scaling.set(s, s, s * 0.5);
-    hole.position.z = 0.004 * s;
-    hole.material = woundMat;
-    for (const m of [stain, hole]) { m.isPickable = false; m.alwaysSelectAsActiveMesh = true; }
-    this.wounds.push(holder);
-    if (this.wounds.length > MAX_WOUNDS) this.wounds.shift()!.dispose();
+    this.wounds.push({ bone: best.bone, local: Vector3.TransformCoordinates(surface, inv) });
+    if (this.wounds.length > 12) this.wounds.shift();
   }
 
   clearWounds(): void {
-    for (const w of this.wounds) w.dispose();
+    for (const m of this.model.meshes) m.decalMap?.clear();
     this.wounds = [];
   }
 
@@ -354,7 +368,17 @@ export class Actor {
     if (this.dripT > 0) return;
     this.dripT = 0.25 + Math.random() * 0.5;
     const w = this.wounds[Math.floor(Math.random() * this.wounds.length)];
-    effects.burst(w.getAbsolutePosition().clone(), 'drip');
+    effects.burst(Vector3.TransformCoordinates(w.local, w.bone.getWorldMatrix()), 'drip');
+  }
+
+  /**
+   * Swimming: the body lies on the water. The swim animation is horizontal, so the
+   * model is moved to put the hips just under the surface (call after the animations).
+   */
+  floatOnWater(): void {
+    if (!this.swimming || !this.enabled) return;
+    const hips = this.bonePos('Hips').y;
+    this.model.body.position.y += WATER.level - 0.12 - hips;
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */

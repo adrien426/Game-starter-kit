@@ -36,10 +36,10 @@ export class Heli implements Vehicle {
     const find = (n: string) => root.getDescendants(false).find((x: Node) => x.name === n) as TransformNode | undefined;
     h.rotor = find('rotor');
     h.tail = find('tail');
-    // the model's PAINT is a placeholder colour: real paint (dark blue, glossy)
+    // the model's PAINT is a placeholder colour: real paint (white, glossy)
     const paint = new PBRMaterial('heliPaint', scene);
-    paint.albedoColor = Color3.FromHexString('#1d3557').toLinearSpace();
-    paint.metallic = 0.5; paint.roughness = 0.3;
+    paint.albedoColor = Color3.FromHexString('#e9edf1').toLinearSpace();
+    paint.metallic = 0.2; paint.roughness = 0.35;
     paint.clearCoat.isEnabled = true;
     paint.backFaceCulling = false;
     root.getChildMeshes(false).forEach((m: AbstractMesh) => {
@@ -49,7 +49,7 @@ export class Heli implements Vehicle {
       const mat = m.material as PBRMaterial | null;
       if (!mat || mat === paint) return;
       mat.backFaceCulling = false;
-      if (/window/i.test(mat.name)) { mat.alpha = 0.85; mat.transparencyMode = Material.MATERIAL_ALPHABLEND; }
+      if (/window/i.test(mat.name)) { mat.alpha = 1; mat.transparencyMode = Material.MATERIAL_OPAQUE; mat.roughness = 0.08; mat.metallic = 0.4; }
       else if (mat.transparencyMode === Material.MATERIAL_ALPHABLEND) {
         mat.alpha = 1;
         mat.transparencyMode = mat.albedoTexture ? Material.MATERIAL_ALPHATEST : Material.MATERIAL_OPAQUE;

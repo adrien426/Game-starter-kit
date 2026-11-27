@@ -185,7 +185,7 @@ async function main(): Promise<void> {
     hint = driving
       ? (driving.kind === 'heli' ? 'Espace ↑ · Maj ↓' + (Math.abs(driving.speed) < 4 ? ' · F : descendre' : '')
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? 'F : descendre' : '')
-      : near ? `F : monter (${near.name})` : '';
+      : near ? `F : monter (${near.name})` : world.hint;
   });
 
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
@@ -224,6 +224,7 @@ async function main(): Promise<void> {
   // upper body follows the aim up / down (after the animations, before the render)
   scene.onAfterAnimationsObservable.add(() => {
     if (player.aimW > 0.05 && !driving) player.bendSpine(-cam.pitch * 0.9 * player.aimW);
+    player.floatOnWater();
     // driver: keep the top of the head under the roof (seat lowered as much as needed)
     if (driving) {
       const inv = driving.chassis.computeWorldMatrix(true).clone().invert();

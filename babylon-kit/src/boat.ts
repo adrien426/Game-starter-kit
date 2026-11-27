@@ -3,7 +3,7 @@
 // they are (Archimedes), with damping; the water brakes the hull (strongly
 // sideways, like a keel); the outboard pushes at the stern and the rudder turns.
 import {
-  Scene, Vector3, Quaternion, TransformNode, Mesh, MeshBuilder, ShadowGenerator, PBRMaterial, Color3, Material,
+  Scene, Vector3, Quaternion, TransformNode, MeshBuilder, ShadowGenerator, PBRMaterial, Color3, Material,
   PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, PhysicsEngineV2,
 } from '@babylonjs/core';
 import { BOAT, WATER, NOT_CHARS, PHYSICS } from './config';
@@ -19,6 +19,7 @@ function mat(scene: Scene, name: string, color: string, rough: number, metal = 0
   m.roughness = rough;
   m.metallic = metal;
   m.backFaceCulling = false;
+  m.twoSidedLighting = true; // the hull is seen from outside and from inside
   return m;
 }
 
@@ -48,13 +49,13 @@ function buildBoat(scene: Scene, parent: TransformNode, shadows: ShadowGenerator
     ]);
     if (t > 0.58) deckPaths.push([new Vector3(-w, gunY(t), z), new Vector3(0, gunY(t) + 0.05, z), new Vector3(w, gunY(t), z)]);
   }
-  const hull = MeshBuilder.CreateRibbon('boatHull', { pathArray: hullPaths, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  const hull = MeshBuilder.CreateRibbon('boatHull', { pathArray: hullPaths }, scene);
   hull.material = white;
   // blue band along both sides
-  const bandL = MeshBuilder.CreateRibbon('band', { pathArray: hullPaths.map((p, i) => [new Vector3(p[0].x, gunY(i / N), p[0].z), p[0]]), sideOrientation: Mesh.DOUBLESIDE }, scene);
-  const bandR = MeshBuilder.CreateRibbon('band', { pathArray: hullPaths.map((p, i) => [new Vector3(p[4].x, gunY(i / N), p[4].z), p[4]]), sideOrientation: Mesh.DOUBLESIDE }, scene);
+  const bandL = MeshBuilder.CreateRibbon('band', { pathArray: hullPaths.map((p, i) => [new Vector3(p[0].x, gunY(i / N), p[0].z), p[0]]) }, scene);
+  const bandR = MeshBuilder.CreateRibbon('band', { pathArray: hullPaths.map((p, i) => [new Vector3(p[4].x, gunY(i / N), p[4].z), p[4]]) }, scene);
   bandL.material = bandR.material = stripe;
-  const bow = MeshBuilder.CreateRibbon('bowDeck', { pathArray: deckPaths, sideOrientation: Mesh.DOUBLESIDE }, scene);
+  const bow = MeshBuilder.CreateRibbon('bowDeck', { pathArray: deckPaths }, scene);
   bow.material = white;
   // stern (transom), floor, console, windshield, seat, motor
   const transom = MeshBuilder.CreateBox('transom', { width: B * 0.98, height: 1.0, depth: 0.08 }, scene);

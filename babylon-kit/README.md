@@ -10,6 +10,8 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 - Un bonhomme Mixamo (Adam) avec la bibliothèque d'animations partagée (`animations.glb`) :
   marche, course, sprint, chute, assis en voiture.
 - Le **contrôleur de personnage Havok** : il glisse le long des murs, monte les trottoirs et l'escalier, et pousse les cartons.
+- **12 immeubles où l'on entre** : porte vitrée automatique côté route, hall (accueil, canapés, plantes, plafonniers),
+  **ascenseur** au fond : on reste dessus 1 s et il monte sur le toit (puis on redescend de la même façon).
 - Une **maison où l'on peut entrer** : porte qui s'ouvre toute seule, deux étages, escalier, fenêtres, meubles, lampes.
 - Un **garage** avec une voiture dedans.
 - Des **voitures physiques** (Citadine, Sportive, Police) : 4 suspensions par rayons, ressorts, amortisseurs,
@@ -18,7 +20,8 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
   le haut du corps suit la visée, il y a des munitions, le rechargement, un éclair de tir, des traînées, des étincelles et du sang.
 - **Personnages qui réagissent** : deux bagarreurs ripostent aux poings, un soldat garde ses distances et tire,
   les passants s'enfuient. Les coups de feu les alertent. Une voiture lancée les renverse.
-  Chaque balle laisse une blessure collée au corps (elle suit les mouvements), et les blessés saignent.
+  Chaque balle **imprime une tache de sang dans la texture** du personnage (vêtements et peau), à l'endroit
+  de l'impact, grâce à `MeshUVSpaceRenderer`. Elle suit tous les mouvements, et les blessés perdent des gouttes de sang.
   Les morts tombent (flaque de sang), puis reviennent après 25 s. Le joueur a de la vie, et revient s'il est KO.
 - **Moto** (Superbike) : même physique que les voitures, tenue droite par la physique, elle penche dans les virages.
 - **Hélicoptère** (sur l'hélisurface « H ») : les rotors démarrent, il décolle, avance en penchant le nez, tourne,
@@ -87,4 +90,6 @@ public/          modèles .glb, textures, environnement, décodeur meshopt (tout
   et c'est `main.ts` qui gère le choc (le PNJ est renversé). Pour que les personnages ne traversent pas
   les voitures, chaque voiture a un « bouclier » invisible (corps `ANIMATED`, groupe `CAR_BLOCKER_GROUP`)
   qui la suit et ne touche que les personnages.
-- Porte : corps `ANIMATED` + `disablePreStep = false`, puis on bouge le mesh. Le corps suit et pousse ce qu'il touche.
+- Portes, portes coulissantes et ascenseurs : corps `ANIMATED` déplacés avec `body.setTargetTransform(...)` à chaque pas.
+  Le corps y va avec une vitesse : il pousse ce qu'il touche, et le contrôleur de personnage « monte » dessus.
+  (Bouger seulement le mesh ne bouge PAS le corps physique.)
