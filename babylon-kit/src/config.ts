@@ -1,0 +1,197 @@
+// Every tuning value of the kit lives here.
+
+export const QUALITY = (new URLSearchParams(location.search).get('quality') ?? 'high') as 'low' | 'high';
+
+export const PHYSICS = {
+  gravity: -9.81,
+  step: 1 / 60, // fixed physics step (same result at 30 or 144 FPS)
+};
+
+export const PLAYER = {
+  model: 'models/characters/adam.glb',
+  height: 1.8, // capsule height (m)
+  radius: 0.32,
+  walkSpeed: 1.7,
+  runSpeed: 4.6,
+  sprintSpeed: 7.2,
+  airControl: 2.5, // m/s speed reachable in the air
+  jumpHeight: 1.2, // m
+  turnSpeed: 12, // how fast the body turns toward the movement direction
+  maxStepHeight: 0.38, // stairs and curbs up to this height are climbed
+  enterCarDistance: 3.5,
+  maxHealth: 100,
+  regenDelay: 5, // s without damage before health comes back
+  regenRate: 8, // health per second
+};
+
+export const ANIMATIONS_URL = 'models/characters/animations.glb';
+
+export const CAMERA = {
+  distance: 4.2,
+  carDistance: 7.5,
+  minDistance: 1.6,
+  maxDistance: 14,
+  height: 1.55, // look-at point above the feet
+  sensitivity: 0.0025,
+  touchSensitivity: 0.006,
+  minPitch: -0.5,
+  maxPitch: 1.2,
+};
+
+export interface CarType {
+  name: string;
+  model: string;
+  size: [number, number, number]; // width, height, length (m)
+  wheelRadius: number;
+  wheelX: number;
+  wheelZ: number;
+  wheelY: number;
+  seat: [number, number, number]; // driver feet, model space (glTF)
+  roof: number; // inside height of the roof: the driver's head is kept under it
+  bike?: boolean; // two wheels: kept upright by the physics, leans in turns (visual)
+  mass: number;
+  engineForce: number; // N at the wheels
+  topSpeedKmh: number;
+  grip: number; // tyre friction coefficient
+  police?: boolean;
+  /** Parts missing from the model, chassis space: [y, zMin, zMax, width]. */
+  roofPanel?: [number, number, number, number];
+  cabinFloor?: [number, number, number, number];
+}
+
+// Wheel positions come from the GTA5 project's .json files. Model forward = +Z.
+export const CARS: Record<string, CarType> = {
+  kia: {
+    name: 'Citadine', model: 'models/vehicles/kia.glb',
+    size: [1.7, 1.3, 3.6], wheelRadius: 0.297, wheelX: 0.69, wheelZ: 1.19, wheelY: 0.297,
+    seat: [0.33, 0.12, -0.05], roof: 1.49, mass: 1000, engineForce: 6000, topSpeedKmh: 155, grip: 1.25,
+  },
+  nsx: {
+    name: 'Sportive', model: 'models/vehicles/nsx.glb',
+    size: [1.95, 1.07, 4.45], wheelRadius: 0.329, wheelX: 0.8, wheelZ: 1.32, wheelY: 0.329,
+    seat: [-0.38, 0.0, -0.25], roof: 1.08, mass: 1400, engineForce: 12500, topSpeedKmh: 255, grip: 1.5,
+    roofPanel: [1.125, -0.45, 0.45, 1.05], cabinFloor: [0.2, -1.2, 1.1, 1.5],
+  },
+  h2r: {
+    name: 'Superbike', model: 'models/vehicles/h2r.glb', bike: true,
+    size: [0.6, 1.2, 2.4], wheelRadius: 0.39, wheelX: 0.22, wheelZ: 0.88, wheelY: 0.39,
+    seat: [0, 0.45, -0.25], roof: 9, mass: 300, engineForce: 4800, topSpeedKmh: 245, grip: 1.6,
+  },
+  volvo: {
+    name: 'Police', model: 'models/vehicles/volvo.glb', police: true,
+    size: [1.8, 1.45, 4.5], wheelRadius: 0.353, wheelX: 0.85, wheelZ: 1.46, wheelY: 0.36,
+    seat: [0.42, 0.18, -0.1], roof: 1.6, mass: 1500, engineForce: 9200, topSpeedKmh: 200, grip: 1.35,
+  },
+};
+
+export const SUSPENSION = {
+  rest: 0.32, // free length (m)
+  sag: 0.1, // how much it compresses under the car weight
+  damping: 0.45, // ratio of critical damping
+  antiRoll: 0.7, // 0 = none, 1 = very stiff
+  maxSteer: 0.6, // rad
+  peakSlip: 0.12, // tyre slip angle (rad) giving the maximum grip
+  steerSpeed: 3.0,
+  brakeForce: 14000,
+  dragCoef: 0.42,
+};
+
+// Where cars are parked at start: [type, x, z, heading (rad)]
+export const CAR_SPAWNS: [string, number, number, number][] = [
+  ['kia', 9.2, -16, 0],
+  ['nsx', 12.7, -16, 0],
+  ['volvo', 16.2, -16, 0],
+  ['nsx', 36.5, 24, Math.PI], // in the garage
+  ['h2r', 19.6, -16, 0],
+];
+
+// ---------------------------------------------------------------- sea, helicopter, boat
+
+export const WATER = {
+  level: -0.4, // sea surface height
+  coastX: 110, // land ends here, the beach goes down into the sea toward +X
+};
+
+export const HELI = {
+  name: 'Hélicoptère', model: 'models/vehicles/heli.glb',
+  seat: [0.45, 1.05, 2.1] as [number, number, number], roof: 3.15,
+  mass: 1800, maxSpeed: 55, maxClimb: 10, yawRate: 1.3,
+  spawn: [44, -48, -Math.PI / 2] as [number, number, number],
+};
+
+export const BOAT = {
+  name: 'Vedette', length: 6.6, beam: 2.4, mass: 1100, thrust: 6000, topSpeedKmh: 70,
+  spawn: [134, -17.4, Math.PI / 2] as [number, number, number], // along the pier
+};
+
+export const PLAYER_SPAWN: [number, number, number] = [11, 0.2, -23];
+
+// ---------------------------------------------------------------- combat
+
+export const COMBAT = {
+  punchDamage: 18,
+  kickDamage: 34,
+  punchRange: 1.5,
+  meleeKnockback: 3.5, // m/s given to whoever is hit
+  bulletImpulse: 60, // N.s on crates and cars
+  aimDistance: 2.4, // camera distance while aiming
+  aimShoulder: 0.5, // camera offset to the right while aiming
+};
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  model: string | null;
+  damage: number;
+  fireRate: number; // shots per second
+  auto: boolean;
+  mag: number;
+  reserve: number;
+  range: number;
+  spread: number; // rad
+  length: number; // real length of the model (m)
+  twoHands: boolean;
+}
+
+export const WEAPONS: WeaponDef[] = [
+  { id: 'fists', name: 'Poings', model: null, damage: 0, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0, twoHands: false },
+  { id: 'pistol', name: 'Pistolet', model: 'models/weapons/deagle.glb', damage: 34, fireRate: 4, auto: false, mag: 7, reserve: 63, range: 120, spread: 0.006, length: 0.27, twoHands: false },
+  { id: 'rifle', name: "Fusil d'assaut", model: 'models/weapons/ak.glb', damage: 22, fireRate: 10, auto: true, mag: 30, reserve: 270, range: 200, spread: 0.014, length: 0.88, twoHands: true },
+];
+
+// ---------------------------------------------------------------- NPCs
+// role: 'fighter' fights back with fists, 'shooter' shoots back with a pistol,
+// 'civilian' runs away. [model, role, x, z]
+export const NPCS: [string, 'fighter' | 'shooter' | 'civilian', number, number][] = [
+  ['models/characters/james.glb', 'fighter', 4, -32],
+  ['models/characters/pnj_agent.glb', 'fighter', 14, -34],
+  ['models/characters/pnj_soldat.glb', 'shooter', 22, -30],
+  ['models/characters/pnj_femme.glb', 'civilian', 10, -40],
+  ['models/characters/pnj_agent.glb', 'civilian', 18, -44],
+  ['models/characters/pnj_femme.glb', 'civilian', 21, 12],
+];
+
+export const NPC = {
+  maxHealth: 100,
+  walkSpeed: 1.3,
+  runSpeed: 4.4,
+  wanderRadius: 10,
+  punchDamage: 9,
+  shotDamage: 12,
+  shotHitChance: 0.35,
+  alertRadius: 25, // hears gunshots within this distance
+  respawnTime: 25,
+};
+
+/** Collision group of the characters' capsules (rays and cars ignore it). */
+export const CHAR_GROUP = 2;
+/** Invisible copy of each car that only blocks characters (the car itself goes through them). */
+export const CAR_BLOCKER_GROUP = 4;
+/** Mask for rays and car bodies: everything except capsules and car blockers. */
+export const NOT_CHARS = 0xffffffff ^ CHAR_GROUP ^ CAR_BLOCKER_GROUP;
+
+/** Fall damage: landing faster than safeSpeed (m/s, about a 4 m fall) hurts. */
+export const FALL = { safeSpeed: 9, damagePerMs: 12 };
+
+/** Nitro (Shift in a car or on the bike): more power and a higher top speed while the tank lasts. */
+export const NITRO = { force: 1.8, topSpeed: 1.3, burn: 0.25, refill: 0.08 }; // tank 0..1, per second

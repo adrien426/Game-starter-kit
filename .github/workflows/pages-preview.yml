@@ -2,7 +2,8 @@
 #   main             -> site root           https://<user>.github.io/<repo>/
 #   any other branch -> preview/<branch>/   https://<user>.github.io/<repo>/preview/<branch>/
 # The football kit stays at the root of each site, the 3D city kit (Vite build of
-# city-kit/) is published in the city/ sub-folder.
+# city-kit/) is published in the city/ sub-folder, the Babylon.js kit (babylon-kit/)
+# in the babylon/ sub-folder.
 # Only the 5 most recently published previews are kept. Deleting a branch removes its preview.
 # GitHub Pages must use "Deploy from a branch" with gh-pages / (root).
 name: Pages (main + branch previews)
@@ -41,13 +42,21 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
+      - name: Build the Babylon kit (Vite)
+        if: github.event_name == 'push'
+        working-directory: src/babylon-kit
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
       - name: Assemble the site
         if: github.event_name == 'push'
         run: |
           mkdir -p out
-          rsync -a --exclude .git --exclude .github --exclude city-kit src/ out/
-          mkdir -p out/city
+          rsync -a --exclude .git --exclude .github --exclude city-kit --exclude babylon-kit src/ out/
+          mkdir -p out/city out/babylon
           cp -r src/city-kit/dist/. out/city/
+          cp -r src/babylon-kit/dist/. out/babylon/
 
       - name: Update gh-pages
         env:
@@ -86,5 +95,5 @@ jobs:
           if [ "$EVENT" = push ]; then
             url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
             [ "$BRANCH" = main ] || url="${url}preview/$slug/"
-            echo "Published: ${url}city/ (city kit) and $url (football kit)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Published: ${url}babylon/ (Babylon kit), ${url}city/ (city kit) and $url (football kit)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
