@@ -203,6 +203,9 @@ export class Npc extends Actor {
     const aiming = this.state === 'fight' && !this.action;
     this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);
     this.gun.holder.setEnabled(this.alive);
-    if (this.alive) placeGun(this.gun, this.bonePos('RightHand'), this.bonePos('RightForeArm'), this.aimAt, this.aimW);
+    if (this.alive) {
+      const pose = this.gunPose(false, this.aimAt, this.aimW);
+      placeGun(this.gun, pose.grip, pose.dir);
+    }
   }
 }

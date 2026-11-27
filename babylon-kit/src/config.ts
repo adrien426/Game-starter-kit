@@ -15,7 +15,7 @@ export const PLAYER = {
   runSpeed: 4.6,
   sprintSpeed: 7.2,
   airControl: 2.5, // m/s speed reachable in the air
-  jumpHeight: 1.7,
+  jumpHeight: 1.2, // m
   turnSpeed: 12, // how fast the body turns toward the movement direction
   maxStepHeight: 0.38, // stairs and curbs up to this height are climbed
   enterCarDistance: 3.5,

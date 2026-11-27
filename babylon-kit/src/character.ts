@@ -121,6 +121,7 @@ export class Actor {
   maxHealth: number;
   action: Action | null = null;
   hurtT = 0; // time since last damage
+  jumpLock = 0; // after a jump, ignore the ground for a moment (else the take-off is cancelled)
   velocity = new Vector3();
   enabled = true; // false: not simulated (driving, dead and hidden...)
   radius = PLAYER.radius;
@@ -150,7 +151,8 @@ export class Actor {
   move(dt: number, wish: Vector3, jumpSpeed = 0): void {
     const cc = this.cc;
     const support = cc.checkSupport(dt, DOWN);
-    this.grounded = support.supportedState === CharacterSupportedState.SUPPORTED;
+    this.jumpLock -= dt;
+    this.grounded = support.supportedState === CharacterSupportedState.SUPPORTED && this.jumpLock <= 0;
     this.airTime = this.grounded ? 0 : this.airTime + dt;
     const current = cc.getVelocity();
     const forward = this.forward;
@@ -167,7 +169,7 @@ export class Actor {
         out = support.averageSurfaceNormal.cross(out).cross(UP).scale(horiz);
       }
       out.addInPlace(support.averageSurfaceVelocity);
-      if (jumpSpeed > 0) { out.y = jumpSpeed; this.airTime = 0.001; }
+      if (jumpSpeed > 0) { out.y = jumpSpeed; this.airTime = 0.001; this.jumpLock = 0.25; }
     } else {
       this.desired.copyFrom(wish); // a little air control
       out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
@@ -225,6 +227,27 @@ export class Actor {
     for (let p: Node | null = n; p; p = p.parent) chain.unshift(p);
     for (const p of chain) (p as TransformNode).computeWorldMatrix(true);
     return n.getAbsolutePosition().clone();
+  }
+
+  /**
+   * Where the gun goes: grip in the right palm. Aiming a two-handed gun, the barrel
+   * goes through the left hand (like a real shooter); aiming a pistol, toward the
+   * target; not aiming, pointed at the ground in front ("low ready").
+   */
+  gunPose(twoHands: boolean, aimAt: Vector3, aimW: number): { grip: Vector3; dir: Vector3 } {
+    const grip = Vector3.Lerp(this.bonePos('RightHand'), this.bonePos('RightHandMiddle1'), 0.6);
+    let dir: Vector3;
+    if (aimW > 0.5) {
+      dir = aimAt.subtract(grip).normalize();
+      if (twoHands) {
+        const left = Vector3.Lerp(this.bonePos('LeftHand'), this.bonePos('LeftHandMiddle1'), 0.6);
+        const toLeft = left.subtract(grip);
+        if (toLeft.length() > 0.15 && Vector3.Dot(toLeft.normalizeToNew(), dir) > 0.5) dir = toLeft.normalize();
+      }
+    } else {
+      dir = this.forward.add(new Vector3(0, -1.4, 0)).normalize();
+    }
+    return { grip, dir };
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */

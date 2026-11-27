@@ -17,6 +17,11 @@ export function wasPressed(code: string): boolean {
   return true;
 }
 
+/** Forgets the keys pressed so far (e.g. Space used as hand brake must not jump after leaving the car). */
+export function clearPressed(): void {
+  pressed.clear();
+}
+
 /** Movement axes: x = right, y = forward, each -1..1. */
 export function moveAxes(): { x: number; y: number } {
   let x = stick.x, y = stick.y;

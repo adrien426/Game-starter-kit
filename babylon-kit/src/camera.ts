@@ -8,6 +8,7 @@ export class FollowCam {
   cam: UniversalCamera;
   yaw = 0;
   pitch = 0.22;
+  viewYawOffset = 0; // turns only the view around the target (tests, photo mode)
   private dist = CAMERA.distance;
   private zoom = 1;
   private smoothDist = CAMERA.distance;
@@ -51,7 +52,8 @@ export class FollowCam {
     // over the right shoulder while aiming
     this.target.addInPlace(new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).scale(COMBAT.aimShoulder * aim));
     const cp = Math.cos(this.pitch);
-    const dir = new Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    const vy = this.yaw + this.viewYawOffset;
+    const dir = new Vector3(-Math.sin(vy) * cp, Math.sin(this.pitch), -Math.cos(vy) * cp);
     const end = this.target.add(dir.scale(want));
 
     // wall check: the camera stays in front of the first obstacle
@@ -69,8 +71,14 @@ export class FollowCam {
     this.cam.setTarget(this.target);
   }
 
-  /** Direction the camera looks at (for the crosshair ray). */
+  /** Direction of the crosshair (from yaw / pitch, not the photo offset). */
   get direction(): Vector3 {
-    return this.cam.getDirection(Vector3.Forward());
+    const cp = Math.cos(this.pitch);
+    return new Vector3(Math.sin(this.yaw) * cp, -Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+  }
+
+  /** Start of the crosshair ray: the camera position without the photo offset. */
+  get aimOrigin(): Vector3 {
+    return this.viewYawOffset ? this.target.subtract(this.direction.scale(this.dist)) : this.cam.position;
   }
 }

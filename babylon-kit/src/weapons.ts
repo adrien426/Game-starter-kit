@@ -30,12 +30,10 @@ export async function makeGun(scene: Scene, shadows: ShadowGenerator | null, def
   return { def, holder, muzzleLocal: new Vector3(0, 0.02 / k, size.z * 0.72) };
 }
 
-/** Puts the gun in the hand, pointing toward `aimAt` (or along the forearm). */
-export function placeGun(g: Gun, hand: Vector3, forearm: Vector3, aimAt: Vector3 | null, aimW: number): void {
-  g.holder.position.copyFrom(hand);
-  const along = hand.subtract(forearm).normalize();
-  const dir = aimAt && aimW > 0.5 ? aimAt.subtract(hand).normalize() : along;
-  g.holder.lookAt(hand.add(dir));
+/** Puts the gun's grip at `grip`, barrel along `dir`. */
+export function placeGun(g: Gun, grip: Vector3, dir: Vector3): void {
+  g.holder.position.copyFrom(grip);
+  g.holder.lookAt(grip.add(dir));
 }
 
 export function muzzleWorld(g: Gun): Vector3 {

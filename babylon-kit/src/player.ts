@@ -205,7 +205,8 @@ export class Player extends Actor {
     this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive));
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving) return;
-    placeGun(g, this.bonePos('RightHand'), this.bonePos('RightForeArm'), this.aimPoint, this.aimW);
+    const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);
+    placeGun(g, pose.grip, pose.dir);
   }
 
   enterCar(seatParent: TransformNode, seat: Vector3): void {

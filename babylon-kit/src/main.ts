@@ -10,7 +10,7 @@ import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS } from './config';
-import { initInput, moveAxes, wasPressed, isDown } from './input';
+import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld } from './world';
 import { Player } from './player';
 import { Car } from './vehicle';
@@ -153,15 +153,16 @@ async function main(): Promise<void> {
         if (Math.abs(driving.speed) < 4) {
           player.exitCar(driving.exitPoint(), driving.yaw);
           driving = null;
+          clearPressed();
         }
       } else {
         const c = nearestCar();
-        if (c) { driving = c; player.enterCar(c.chassis, c.seat()); cam.yaw = c.yaw; }
+        if (c) { driving = c; player.enterCar(c.chassis, c.seat()); cam.yaw = c.yaw; clearPressed(); }
       }
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
 
-    player.step(dt, cam.yaw, cam.cam.position, cam.direction);
+    player.step(dt, cam.yaw, cam.aimOrigin, cam.direction);
     for (const n of npcs) n.step(dt, player);
     for (const c of cars) {
       if (c === driving) {
@@ -177,6 +178,7 @@ async function main(): Promise<void> {
     hint = driving ? (Math.abs(driving.speed) < 4 ? 'F : descendre' : '') : near ? `F : monter dans la ${near.def.name}` : '';
   });
 
+  const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
   scene.onBeforeRenderObservable.add(() => {
@@ -194,6 +196,10 @@ async function main(): Promise<void> {
     }
     updateHud(dt);
     speedBox.hidden = !driving;
+    if (document.body.classList.contains('in-car') !== !!driving) {
+      document.body.classList.toggle('in-car', !!driving);
+      jumpBtn.textContent = driving ? 'Frein' : 'Saut';
+    }
     if (hintBox.textContent !== hint) hintBox.textContent = hint;
     statT += dt;
     if (statT > 0.5) {

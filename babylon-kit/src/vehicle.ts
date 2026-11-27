@@ -74,8 +74,9 @@ export class Car {
     paint.backFaceCulling = false;
     const glass = new PBRMaterial('carGlass', scene);
     glass.albedoColor = new Color3(0.02, 0.03, 0.04);
-    glass.metallic = 0.2; glass.roughness = 0.04; glass.alpha = 0.8;
+    glass.metallic = 0.2; glass.roughness = 0.04; glass.alpha = 0.9; // fairly opaque: the NSX roof uses GLASS
     glass.transparencyMode = Material.MATERIAL_ALPHABLEND; glass.backFaceCulling = false;
+    glass.needDepthPrePass = true; // correct sorting of the windows among themselves
     const head = new PBRMaterial('head', scene);
     head.albedoColor = Color3.White(); head.emissiveColor = new Color3(1, 0.95, 0.85);
     const tail = new PBRMaterial('tail', scene);
@@ -90,7 +91,14 @@ export class Car {
       else if (m.material) {
         const mat = m.material as PBRMaterial;
         mat.backFaceCulling = false; // some car meshes have flipped faces
-        if (mat.transparencyMode === Material.MATERIAL_ALPHABLEND && mat.albedoTexture) mat.transparencyMode = Material.MATERIAL_ALPHATEST;
+        // Many parts (interior, doors, rims, lights) are exported as "blend" with no real
+        // transparency: blended, they are sorted badly and look see-through. Draw them
+        // opaque, or cut out (alpha test) when the texture has holes.
+        if (mat.transparencyMode === Material.MATERIAL_ALPHABLEND || mat.alpha < 1) {
+          mat.alpha = 1;
+          if (mat.albedoTexture) { mat.transparencyMode = Material.MATERIAL_ALPHATEST; mat.alphaCutOff = 0.1; }
+          else { mat.transparencyMode = Material.MATERIAL_OPAQUE; mat.useAlphaFromAlbedoTexture = false; }
+        }
       }
       m.receiveShadows = true;
       if (role !== 'GLASS') shadows?.addShadowCaster(m, false);
