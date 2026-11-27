@@ -1,0 +1,68 @@
+// Third-person camera: mouse / touch orbit, never goes through walls
+// (a physics ray pulls it closer), auto-aligns behind the car.
+import { Scene, UniversalCamera, Vector3, PhysicsRaycastResult, PhysicsBody, PhysicsEngineV2 } from '@babylonjs/core';
+import { CAMERA } from './config';
+import { consumeLook, look } from './input';
+
+export class FollowCam {
+  cam: UniversalCamera;
+  yaw = 0;
+  pitch = 0.22;
+  private dist = CAMERA.distance;
+  private zoom = 1;
+  private smoothDist = CAMERA.distance;
+  private ray = new PhysicsRaycastResult();
+  private pos = new Vector3();
+  private target = new Vector3();
+
+  constructor(private scene: Scene) {
+    this.cam = new UniversalCamera('cam', new Vector3(0, 3, -6), scene);
+    this.cam.inputs.clear();
+    this.cam.minZ = 0.08;
+    this.cam.maxZ = 1500;
+    this.cam.fov = 1.0;
+  }
+
+  /**
+   * @param target point to look at (world)
+   * @param car when driving: its heading, speed and body (ignored by the wall ray)
+   */
+  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody }): void {
+    const l = consumeLook();
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const s = touch ? CAMERA.touchSensitivity / 2.4 : CAMERA.sensitivity;
+    this.yaw += l.dx * s;
+    this.pitch = Math.max(CAMERA.minPitch, Math.min(CAMERA.maxPitch, this.pitch + l.dy * s));
+    this.zoom = Math.max(0.5, Math.min(2.5, this.zoom * (1 + l.wheel * 0.1)));
+
+    if (car) {
+      // behind the car after 1.2 s without touching the mouse
+      if (performance.now() - look.lastMove > 1200 && car.speed > 2) {
+        let d = car.yaw - this.yaw;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        this.yaw += d * Math.min(1, dt * 2.5);
+        this.pitch += (0.18 - this.pitch) * Math.min(1, dt * 1.5);
+      }
+    }
+    const want = Math.min(CAMERA.maxDistance, (car ? CAMERA.carDistance : CAMERA.distance) * this.zoom);
+
+    this.target.copyFrom(target);
+    const cp = Math.cos(this.pitch);
+    const dir = new Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    const end = this.target.add(dir.scale(want));
+
+    // wall check: the camera stays in front of the first obstacle
+    let d = want;
+    const engine = this.scene.getPhysicsEngine() as PhysicsEngineV2 | null;
+    if (engine) {
+      engine.raycastToRef(this.target, end, this.ray, car ? { ignoreBody: car.body } : undefined);
+      if (this.ray.hasHit) d = Math.max(0.35, Vector3.Distance(this.target, this.ray.hitPointWorld) - 0.3);
+    }
+    // closer at once (no clipping), farther smoothly
+    this.smoothDist = d < this.smoothDist ? d : this.smoothDist + (d - this.smoothDist) * Math.min(1, dt * 4);
+    this.dist = this.smoothDist;
+    this.pos.copyFrom(this.target).addInPlace(dir.scale(this.dist));
+    this.cam.position.copyFrom(this.pos);
+    this.cam.setTarget(this.target);
+  }
+}
