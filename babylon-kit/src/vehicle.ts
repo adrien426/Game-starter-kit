@@ -5,7 +5,7 @@ import {
   PhysicsBody, PhysicsMotionType, PhysicsShapeContainer, PhysicsShapeBox, PhysicsRaycastResult, PhysicsEngineV2,
   PBRMaterial, Color3, Material, Node, AbstractMesh,
 } from '@babylonjs/core';
-import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS } from './config';
+import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP } from './config';
 
 const UP = new Vector3(0, 1, 0);
 const FWD = new Vector3(0, 0, 1);
@@ -44,6 +44,7 @@ export class Car {
   speed = 0; // m/s, forward
   braking = false;
   private tail: PBRMaterial | null = null;
+  blocker: PhysicsBody | null = null;
   private ray = new PhysicsRaycastResult();
   private v = new Vector3();
   private w = new Vector3();
@@ -108,11 +109,24 @@ export class Car {
     const [W, Hh, L] = def.size;
     const shape = new PhysicsShapeContainer(scene);
     const lowY0 = 0.25, lowY1 = Hh * 0.62;
-    const parts = [
+    const boxes = (): PhysicsShapeBox[] => [
       new PhysicsShapeBox(new Vector3(0, (lowY0 + lowY1) / 2, 0), Quaternion.Identity(), new Vector3(W * 0.92, lowY1 - lowY0, L * 0.96), scene),
       new PhysicsShapeBox(new Vector3(0, (lowY1 + Hh * 0.95) / 2, -L * 0.05), Quaternion.Identity(), new Vector3(W * 0.82, Hh * 0.95 - lowY1, L * 0.5), scene),
     ];
-    for (const p of parts) { p.filterCollideMask = NOT_CHARS; shape.addChild(p); }
+    for (const p of boxes()) { p.filterCollideMask = NOT_CHARS; shape.addChild(p); }
+
+    // Blocker: an invisible ANIMATED copy that follows the car and only touches the
+    // characters. They cannot walk through the car, and a moving car pushes them
+    // (the real body ignores them: for the physics they would be unmovable walls).
+    const blockerNode = new TransformNode('carBlocker', scene);
+    blockerNode.position.copyFrom(chassis.position);
+    blockerNode.rotationQuaternion = chassis.rotationQuaternion!.clone();
+    const blockShape = new PhysicsShapeContainer(scene);
+    for (const p of boxes()) { p.filterMembershipMask = CAR_BLOCKER_GROUP; p.filterCollideMask = CHAR_GROUP; blockShape.addChild(p); }
+    blockShape.filterMembershipMask = CAR_BLOCKER_GROUP;
+    blockShape.filterCollideMask = CHAR_GROUP;
+    const blocker = new PhysicsBody(blockerNode, PhysicsMotionType.ANIMATED, false, scene);
+    blocker.shape = blockShape;
     shape.material = { friction: 0.3, restitution: 0.1 };
     // the car goes through the characters' capsules: hitting people is handled in main.ts
     shape.filterCollideMask = NOT_CHARS;
@@ -131,6 +145,7 @@ export class Car {
 
     const car = new Car(def, chassis, body, root);
     car.tail = tail;
+    car.blocker = blocker;
 
     // wheels: the glb has one "wheel" node, cloned on the 4 corners
     const src = root.getDescendants(false).find((n: Node) => n.name === 'wheel') as TransformNode | undefined;
@@ -277,6 +292,8 @@ export class Car {
       wh.spinNode.rotation.x = wh.spin;
     }
     if (this.tail) this.tail.emissiveColor.set(this.braking ? 2.5 : 0.5, 0.02, 0.02);
+    // the character blocker follows the car (it moves with a velocity: it pushes)
+    this.blocker?.setTargetTransform(this.chassis.position, this.chassis.rotationQuaternion!);
   }
 
   /** Put the car back on its wheels, same place, same heading. */

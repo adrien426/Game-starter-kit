@@ -174,7 +174,7 @@ export class Player extends Actor {
     return this.anim.play('Sprint', clamp(hs / 7, 0.8, 1.3));
   }
 
-  hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null): void {
+  hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {
     if (!this.alive || this.driving) return;
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
@@ -197,11 +197,13 @@ export class Player extends Actor {
     this.cc.setPosition(this.spawn.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
     this.cc.setVelocity(Vector3.Zero());
     this.ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
+    this.clearWounds();
     this.anim.play('Idle');
   }
 
   /** Every rendered frame: gun in the hand. */
-  render(): void {
+  render(dt = 0): void {
+    this.updateWounds(dt);
     this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive));
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving) return;

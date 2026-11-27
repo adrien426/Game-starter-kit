@@ -4,7 +4,9 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, AnimationGroup, AssetContainer, LoadAssetContainerAsync,
   ShadowGenerator, PhysicsCharacterController, CharacterSupportedState, AbstractMesh, Node,
+  Mesh, MeshBuilder, PBRMaterial, Color3,
 } from '@babylonjs/core';
+import { effects } from './combat';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
 import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP } from './config';
 
@@ -109,6 +111,19 @@ export interface Action {
 
 export type HitKind = 'melee' | 'bullet' | 'car';
 
+// Body parts for wounds: [bone, next bone, flesh radius (m)]
+const WOUND_BONES: [string, string, number][] = [
+  ['Head', 'HeadTop_End', 0.09], ['Neck', 'Head', 0.06],
+  ['Spine2', 'Neck', 0.15], ['Spine1', 'Spine2', 0.14], ['Spine', 'Spine1', 0.14], ['Hips', 'Spine', 0.15],
+  ['LeftArm', 'LeftForeArm', 0.06], ['LeftForeArm', 'LeftHand', 0.05],
+  ['RightArm', 'RightForeArm', 0.06], ['RightForeArm', 'RightHand', 0.05],
+  ['LeftUpLeg', 'LeftLeg', 0.085], ['LeftLeg', 'LeftFoot', 0.06],
+  ['RightUpLeg', 'RightLeg', 0.085], ['RightLeg', 'RightFoot', 0.06],
+];
+let woundMat: PBRMaterial | null = null;
+let woundEdgeMat: PBRMaterial | null = null;
+const MAX_WOUNDS = 14;
+
 /** Anything with a capsule that moves with Havok's character controller. */
 export class Actor {
   model: CharacterModel;
@@ -127,6 +142,8 @@ export class Actor {
   radius = PLAYER.radius;
   height = PLAYER.height;
   private desired = new Vector3();
+  wounds: Mesh[] = [];
+  private dripT = 0;
 
   constructor(scene: Scene, model: CharacterModel, spawn: Vector3, maxHealth: number) {
     this.model = model;
@@ -248,6 +265,79 @@ export class Actor {
       dir = this.forward.add(new Vector3(0, -1.4, 0)).normalize();
     }
     return { grip, dir };
+  }
+
+  /**
+   * Bullet wound at a world point: a dark wet spot glued to the closest bone,
+   * so it follows the body when it moves (and stays on the dead body).
+   */
+  addWound(hit: Vector3): void {
+    const scene = this.model.body.getScene();
+    let best: { bone: TransformNode; c: Vector3; r: number; d: number } | null = null;
+    for (const [a, b, r] of WOUND_BONES) {
+      const bone = this.model.nodes.get(a), next = this.model.nodes.get(b);
+      if (!bone || !next) continue;
+      const A = this.bonePos(a), B = this.bonePos(b);
+      const ab = B.subtract(A), t = Math.max(0, Math.min(1, Vector3.Dot(hit.subtract(A), ab) / Math.max(1e-6, ab.lengthSquared())));
+      const c = A.add(ab.scale(t));
+      const d = Vector3.Distance(hit, c);
+      if (!best || d < best.d) best = { bone, c, r, d };
+    }
+    if (!best) return;
+    // on the skin: from the bone axis toward the impact, at the flesh radius
+    const n = hit.subtract(best.c);
+    if (n.lengthSquared() < 1e-6) n.copyFrom(this.forward.scale(-1));
+    n.normalize();
+    const world = best.c.add(n.scale(best.r * 0.92));
+    if (!woundMat) {
+      woundMat = new PBRMaterial('wound', scene);
+      woundMat.albedoColor = new Color3(0.16, 0.005, 0.005);
+      woundMat.roughness = 0.25; // wet
+      woundMat.metallic = 0;
+      woundEdgeMat = new PBRMaterial('woundEdge', scene);
+      woundEdgeMat.albedoColor = new Color3(0.4, 0.02, 0.02);
+      woundEdgeMat.roughness = 0.5;
+      woundEdgeMat.metallic = 0;
+    }
+    // bone space (the bone is under the glTF mirror node: do the maths in its space)
+    const inv = best.bone.computeWorldMatrix(true).clone().invert();
+    const local = Vector3.TransformCoordinates(world, inv);
+    const nLocal = Vector3.TransformNormal(n, inv).normalize();
+    const holder = new Mesh('wound', scene);
+    holder.parent = best.bone;
+    holder.position.copyFrom(local);
+    holder.rotationQuaternion = new Quaternion();
+    Quaternion.FromUnitVectorsToRef(new Vector3(0, 0, 1), nLocal, holder.rotationQuaternion);
+    const s = 1 / Math.max(1e-6, Vector3.TransformNormal(new Vector3(1, 0, 0), best.bone.getWorldMatrix()).length()); // undo bone scale
+    // stain (flat, irregular) + darker hole in the middle
+    const stain = MeshBuilder.CreateSphere('stain', { diameter: 0.15 + Math.random() * 0.07, segments: 6 }, scene);
+    stain.parent = holder;
+    stain.scaling.set(s * (0.8 + Math.random() * 0.4), s * (0.8 + Math.random() * 0.4), s * 0.12);
+    stain.rotation.z = Math.random() * Math.PI;
+    stain.material = woundEdgeMat;
+    const hole = MeshBuilder.CreateSphere('hole', { diameter: 0.055, segments: 6 }, scene);
+    hole.parent = holder;
+    hole.scaling.set(s, s, s * 0.5);
+    hole.position.z = 0.004 * s;
+    hole.material = woundMat;
+    for (const m of [stain, hole]) { m.isPickable = false; m.alwaysSelectAsActiveMesh = true; }
+    this.wounds.push(holder);
+    if (this.wounds.length > MAX_WOUNDS) this.wounds.shift()!.dispose();
+  }
+
+  clearWounds(): void {
+    for (const w of this.wounds) w.dispose();
+    this.wounds = [];
+  }
+
+  /** The wounded bleed a little (drops falling from a wound). */
+  updateWounds(dt: number): void {
+    if (!this.wounds.length || !this.alive || this.health > this.maxHealth * 0.6) return;
+    this.dripT -= dt;
+    if (this.dripT > 0) return;
+    this.dripT = 0.25 + Math.random() * 0.5;
+    const w = this.wounds[Math.floor(Math.random() * this.wounds.length)];
+    effects.burst(w.getAbsolutePosition().clone(), 'drip');
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */

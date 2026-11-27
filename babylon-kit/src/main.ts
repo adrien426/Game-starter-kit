@@ -119,6 +119,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------ game loop
   let driving: Car | null = null;
+  let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
   const nearestCar = () => {
     let best: Car | null = null, bd = PLAYER.enterCarDistance;
@@ -157,7 +158,7 @@ async function main(): Promise<void> {
         }
       } else {
         const c = nearestCar();
-        if (c) { driving = c; player.enterCar(c.chassis, c.seat()); cam.yaw = c.yaw; clearPressed(); }
+        if (c) { driving = c; headDrop = 0; player.enterCar(c.chassis, c.seat()); cam.yaw = c.yaw; clearPressed(); }
       }
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
@@ -186,7 +187,7 @@ async function main(): Promise<void> {
     player.anim.update(dt);
     effects.update(dt);
     for (const n of npcs) n.render(dt);
-    player.render();
+    player.render(dt);
     if (driving) {
       const t = driving.position.add(new Vector3(0, 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body });
@@ -211,6 +212,14 @@ async function main(): Promise<void> {
   // upper body follows the aim up / down (after the animations, before the render)
   scene.onAfterAnimationsObservable.add(() => {
     if (player.aimW > 0.05 && !driving) player.bendSpine(-cam.pitch * 0.9 * player.aimW);
+    // driver: keep the top of the head under the roof (seat lowered as much as needed)
+    if (driving) {
+      const inv = driving.chassis.computeWorldMatrix(true).clone().invert();
+      const top = player.model.nodes.has('HeadTop_End') ? player.bonePos('HeadTop_End') : player.bonePos('Head').add(new Vector3(0, 0.18, 0));
+      const head = Vector3.TransformCoordinates(top, inv);
+      headDrop = Math.min(0.6, Math.max(0, headDrop + head.y - (driving.def.roof - 0.07)));
+      player.model.body.position.y = driving.seat().y - headDrop;
+    }
   });
 
   // ------------------------------------------------------------ HUD

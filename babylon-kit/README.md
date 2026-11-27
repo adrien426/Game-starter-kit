@@ -18,6 +18,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
   le haut du corps suit la visée, il y a des munitions, le rechargement, un éclair de tir, des traînées, des étincelles et du sang.
 - **Personnages qui réagissent** : deux bagarreurs ripostent aux poings, un soldat garde ses distances et tire,
   les passants s'enfuient. Les coups de feu les alertent. Une voiture lancée les renverse.
+  Chaque balle laisse une blessure collée au corps (elle suit les mouvements), et les blessés saignent.
   Les morts tombent (flaque de sang), puis reviennent après 25 s. Le joueur a de la vie, et revient s'il est KO.
 - Une ville : routes, trottoirs, immeubles, lampadaires, arbres, une rampe de saut et une pyramide de caisses.
 - Ombres en cascade, reflets (éclairage par image), ciel, brume, bloom, tone mapping ACES.
@@ -76,5 +77,7 @@ public/          modèles .glb, textures, environnement, décodeur meshopt (tout
   (comme dans les vrais jeux) : plus de bonhomme bloqué sur une marche.
 - Les capsules des personnages sont dans un groupe de collision à part (`CHAR_GROUP`) : les rayons
   (balles, caméra, roues) les ignorent, et les balles testent les capsules par le calcul. La voiture les traverse,
-  et c'est `main.ts` qui gère le choc (le PNJ est renversé).
+  et c'est `main.ts` qui gère le choc (le PNJ est renversé). Pour que les personnages ne traversent pas
+  les voitures, chaque voiture a un « bouclier » invisible (corps `ANIMATED`, groupe `CAR_BLOCKER_GROUP`)
+  qui la suit et ne touche que les personnages.
 - Porte : corps `ANIMATED` + `disablePreStep = false`, puis on bouge le mesh. Le corps suit et pousse ce qu'il touche.

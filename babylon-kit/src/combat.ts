@@ -8,7 +8,7 @@ import { COMBAT, NOT_CHARS } from './config';
 import type { Actor, HitKind } from './character';
 
 export interface Damageable extends Actor {
-  hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null): void;
+  hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null, point?: Vector3): void;
 }
 
 export const actors: Damageable[] = [];
@@ -74,7 +74,8 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   sfx.shot(rifle);
   noise(muzzle, shooter);
   if (res.actor) {
-    res.actor.hit(damage, d, 'bullet', shooter);
+    res.actor.addWound(res.point);
+    res.actor.hit(damage, d, 'bullet', shooter, res.point);
     effects.burst(res.point, 'blood');
   } else if (res.dist < range) {
     effects.burst(res.point, 'spark');
@@ -144,11 +145,11 @@ const effects = {
     m.isPickable = false;
     this.tracers.push({ m, t: 0.06 });
   },
-  burst(p: Vector3, kind: 'blood' | 'spark' | 'dust') {
+  burst(p: Vector3, kind: 'blood' | 'spark' | 'dust' | 'drip') {
     const ps = this.systems[kind];
     if (!ps) return;
     (ps.emitter as Vector3).copyFrom(p);
-    ps.manualEmitCount = kind === 'blood' ? 24 : 14;
+    ps.manualEmitCount = kind === 'blood' ? 24 : kind === 'drip' ? 3 : 14;
     ps.start();
   },
   bloodPool(p: Vector3) {
@@ -268,6 +269,10 @@ export function initCombat(s: Scene): void {
   dotTex = dotTexture();
   effects.systems.blood = makeSystem('blood', new Color4(0.55, 0.02, 0.02, 1), new Color4(0.3, 0, 0, 1), [0.04, 0.12], [1, 3], -9, false);
   effects.systems.spark = makeSystem('spark', new Color4(1, 0.9, 0.5, 1), new Color4(1, 0.5, 0.1, 1), [0.03, 0.07], [2, 5], -9, true);
+  effects.systems.drip = makeSystem('drip', new Color4(0.45, 0.01, 0.01, 1), new Color4(0.25, 0, 0, 1), [0.025, 0.05], [0.05, 0.3], -9, false);
+  effects.systems.drip.direction1 = new Vector3(-0.2, -1, -0.2);
+  effects.systems.drip.direction2 = new Vector3(0.2, -0.5, 0.2);
+  effects.systems.drip.maxLifeTime = 0.8;
   effects.systems.dust = makeSystem('dust', new Color4(0.9, 0.9, 0.85, 0.6), new Color4(0.7, 0.7, 0.65, 0.3), [0.1, 0.25], [0.5, 1.5], 0, false);
   addEventListener('pointerdown', () => audio(), { once: true });
   addEventListener('keydown', () => audio(), { once: true });

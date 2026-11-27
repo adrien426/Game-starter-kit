@@ -157,7 +157,7 @@ export class Npc extends Actor {
     return this.anim.play('Running', Math.max(0.7, Math.min(1.3, hs / 4.6)));
   }
 
-  hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null): void {
+  hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null, _point?: Vector3): void {
     if (!this.alive) return;
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
@@ -190,6 +190,7 @@ export class Npc extends Actor {
     this.enemy = null;
     this.goal = null;
     this.enabled = true;
+    this.clearWounds();
     this.cc.setPosition(this.home.add(new Vector3(0, PLAYER.height / 2 + 0.3, 0)));
     this.cc.setVelocity(Vector3.Zero());
     this.syncBody();
@@ -199,6 +200,7 @@ export class Npc extends Actor {
   /** Every rendered frame. */
   render(dt: number): void {
     this.anim.update(dt);
+    this.updateWounds(dt);
     if (!this.gun) return;
     const aiming = this.state === 'fight' && !this.action;
     this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);

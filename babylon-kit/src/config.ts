@@ -47,6 +47,7 @@ export interface CarType {
   wheelZ: number;
   wheelY: number;
   seat: [number, number, number]; // driver feet, model space (glTF)
+  roof: number; // inside height of the roof: the driver's head is kept under it
   mass: number;
   engineForce: number; // N at the wheels
   topSpeedKmh: number;
@@ -59,17 +60,17 @@ export const CARS: Record<string, CarType> = {
   kia: {
     name: 'Citadine', model: 'models/vehicles/kia.glb',
     size: [1.7, 1.3, 3.6], wheelRadius: 0.297, wheelX: 0.69, wheelZ: 1.19, wheelY: 0.297,
-    seat: [0.33, 0.12, -0.05], mass: 1000, engineForce: 5200, topSpeedKmh: 130, grip: 1.25,
+    seat: [0.33, 0.12, -0.05], roof: 1.49, mass: 1000, engineForce: 5200, topSpeedKmh: 130, grip: 1.25,
   },
   nsx: {
     name: 'Sportive', model: 'models/vehicles/nsx.glb',
     size: [1.95, 1.07, 4.45], wheelRadius: 0.329, wheelX: 0.8, wheelZ: 1.32, wheelY: 0.329,
-    seat: [-0.38, 0.0, -0.25], mass: 1400, engineForce: 11000, topSpeedKmh: 220, grip: 1.5,
+    seat: [-0.38, 0.0, -0.25], roof: 1.13, mass: 1400, engineForce: 11000, topSpeedKmh: 220, grip: 1.5,
   },
   volvo: {
     name: 'Police', model: 'models/vehicles/volvo.glb', police: true,
     size: [1.8, 1.45, 4.5], wheelRadius: 0.353, wheelX: 0.85, wheelZ: 1.46, wheelY: 0.36,
-    seat: [0.42, 0.18, -0.1], mass: 1500, engineForce: 8000, topSpeedKmh: 170, grip: 1.35,
+    seat: [0.42, 0.18, -0.1], roof: 1.6, mass: 1500, engineForce: 8000, topSpeedKmh: 170, grip: 1.35,
   },
 };
 
@@ -154,4 +155,7 @@ export const NPC = {
 
 /** Collision group of the characters' capsules (rays and cars ignore it). */
 export const CHAR_GROUP = 2;
-export const NOT_CHARS = 0xffffffff ^ CHAR_GROUP;
+/** Invisible copy of each car that only blocks characters (the car itself goes through them). */
+export const CAR_BLOCKER_GROUP = 4;
+/** Mask for rays and car bodies: everything except capsules and car blockers. */
+export const NOT_CHARS = 0xffffffff ^ CHAR_GROUP ^ CAR_BLOCKER_GROUP;
