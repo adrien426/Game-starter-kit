@@ -300,6 +300,7 @@ function dynamicBox(pos: Vector3, s: number, mass: number, mat: Material): void 
 function makeCity(): void {
   const grass = texMat('grass', 'grass.jpg', { rough: 1 });
   const asphalt = texMat('asphalt', 'asphalt.jpg', { rough: 0.85 });
+  asphalt.zOffset = -2; // drawn over the ground without flickering
   const pave = texMat('pave', 'pave.jpg', { rough: 0.9 });
 
   boxMinMax('ground', -300, -1, -300, 300, 0, 300, grass, { tile: 6, shadow: false, friction: 0.9 });
@@ -311,6 +312,7 @@ function makeCity(): void {
   road(6, -19, 20, -9); // parking
   road(33, 6, 40, 18); // garage drive
   const lineMat = colorMat('line', '#f2f2f2', 0.6);
+  lineMat.zOffset = -4;
   for (let i = -290; i < 290; i += 6) {
     if (Math.abs(i) > 8) {
       boxMinMax('line', i, 0.012, -0.08, i + 3, 0.02, 0.08, lineMat, { physics: false, shadow: false });

@@ -1,0 +1,208 @@
+// NPCs: they walk around; when attacked, fighters punch back, the shooter
+// keeps its distance and shoots, civilians run away. Gunshots scare them.
+import { Scene, Vector3, ShadowGenerator } from '@babylonjs/core';
+import { NPC, WEAPONS, PLAYER } from './config';
+import { Actor, HitKind, loadCharacter } from './character';
+import { meleeHit, fireBullet, castShot, sfx, effects, onNoise } from './combat';
+import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
+import type { Player } from './player';
+
+type Role = 'fighter' | 'shooter' | 'civilian';
+type State = 'wander' | 'flee' | 'fight' | 'dead';
+
+export class Npc extends Actor {
+  role: Role = 'civilian';
+  state: State = 'wander';
+  home = new Vector3();
+  goal: Vector3 | null = null;
+  waitT = Math.random() * 3;
+  stateT = 0;
+  threat = new Vector3();
+  attackCd = 1;
+  gun: Gun | null = null;
+  aimAt = new Vector3();
+  aimW = 0;
+  deadT = 0;
+  enemy: Actor | null = null;
+
+  static async create(scene: Scene, shadows: ShadowGenerator | null, url: string, role: Role, x: number, z: number): Promise<Npc> {
+    const model = await loadCharacter(scene, shadows, url);
+    const n = new Npc(scene, model, new Vector3(x, 0.2, z), NPC.maxHealth);
+    n.role = role;
+    n.home = new Vector3(x, 0, z);
+    n.yaw = Math.random() * 6.28;
+    if (role === 'shooter') n.gun = await makeGun(scene, shadows, WEAPONS.find((w) => w.id === 'pistol')!);
+    return n;
+  }
+
+  /** Called once all NPCs exist: they hear gunshots. */
+  static listen(npcs: Npc[]): void {
+    onNoise((pos, from) => {
+      for (const n of npcs) {
+        if (!n.alive || n === from || Vector3.Distance(n.feet, pos) > NPC.alertRadius) continue;
+        if (n.role === 'civilian') n.flee(pos);
+        else if (from && !(from instanceof Npc) && n.state !== 'fight' && Vector3.Distance(n.feet, from.feet) < NPC.alertRadius) n.fight(from);
+      }
+    });
+  }
+
+  flee(from: Vector3): void {
+    this.state = 'flee';
+    this.stateT = 0;
+    this.threat.copyFrom(from);
+  }
+
+  fight(enemy: Actor): void {
+    if (this.role === 'civilian') return this.flee(enemy.feet);
+    this.state = 'fight';
+    this.stateT = 0;
+    this.enemy = enemy;
+  }
+
+  step(dt: number, player: Player): void {
+    this.hurtT += dt;
+    this.stateT += dt;
+    if (this.state === 'dead') {
+      this.deadT += dt;
+      this.tickAction(dt);
+      if (this.deadT > NPC.respawnTime) this.respawn();
+      return;
+    }
+    let wish = Vector3.Zero();
+    const p = this.feet;
+
+    if (this.state === 'wander') {
+      if (!this.goal) {
+        this.waitT -= dt;
+        if (this.waitT <= 0) {
+          const a = Math.random() * Math.PI * 2, r = Math.random() * NPC.wanderRadius;
+          this.goal = this.home.add(new Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+        }
+      } else {
+        const d = this.goal.subtract(p); d.y = 0;
+        if (d.length() < 0.6 || this.stateT > 20) { this.goal = null; this.waitT = 2 + Math.random() * 4; this.stateT = 0; }
+        else wish = d.normalize().scale(NPC.walkSpeed);
+      }
+    } else if (this.state === 'flee') {
+      const d = p.subtract(this.threat); d.y = 0;
+      wish = d.normalize().scale(NPC.runSpeed);
+      if (this.stateT > 7) { this.state = 'wander'; this.stateT = 0; this.home.copyFrom(p); }
+    } else if (this.state === 'fight') {
+      const e = this.enemy;
+      const gone = !e || !e.alive || !e.enabled || Vector3.Distance(e.feet, p) > 35;
+      if (gone) { if (this.stateT > 3) { this.state = 'wander'; this.stateT = 0; } }
+      else if (this.role === 'fighter') wish = this.fightMelee(dt, e!);
+      else wish = this.fightGun(dt, e!, player);
+    }
+
+    if (this.action?.lockMove) wish = Vector3.Zero();
+    if (wish.lengthSquared() > 0.01 && !(this.state === 'fight' && this.role === 'shooter')) this.turnToward(Math.atan2(wish.x, wish.z), dt, 8);
+    const dmg = this.tickAction(dt);
+    if (dmg) meleeHit(this, dmg, !!this.action?.low, this.enemy);
+    this.move(dt, wish);
+    this.chooseAnimation();
+  }
+
+  private fightMelee(dt: number, e: Actor): Vector3 {
+    const d = e.feet.subtract(this.feet); d.y = 0;
+    const dist = d.length();
+    this.attackCd -= dt;
+    if (dist > 1.25) {
+      return d.normalize().scale(dist > 3 ? NPC.runSpeed : 1.8);
+    }
+    this.turnToward(Math.atan2(d.x, d.z), dt, 10);
+    if (this.attackCd <= 0 && !this.action) {
+      const cross = Math.random() < 0.5;
+      this.startAction(cross ? 'JabCross' : 'LeadJab', { speed: 1.4, hits: [cross ? 0.5 : 0.32], damage: NPC.punchDamage, dur: cross ? 0.85 : 0.65 });
+      this.attackCd = 1.1 + Math.random() * 0.9;
+    }
+    return Vector3.Zero();
+  }
+
+  private fightGun(dt: number, e: Actor, _player: Player): Vector3 {
+    const d = e.feet.subtract(this.feet); d.y = 0;
+    const dist = d.length();
+    const dir = d.normalize();
+    this.turnToward(Math.atan2(dir.x, dir.z), dt, 8);
+    this.attackCd -= dt;
+    const chest = e.feet.add(new Vector3(0, 1.3, 0));
+    this.aimAt.copyFrom(chest);
+    if (this.gun && this.attackCd <= 0 && !this.action && this.aimW > 0.8) {
+      this.attackCd = 0.6 + Math.random() * 0.5;
+      const muzzle = muzzleWorld(this.gun);
+      const see = castShot(muzzle, chest.subtract(muzzle).normalize(), dist + 2, this);
+      if (see.actor === e) {
+        // most shots miss on purpose: aim around the target
+        const miss = Math.random() > NPC.shotHitChance;
+        const target = miss ? chest.add(new Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.3) * 1.5, (Math.random() - 0.5) * 2.5)) : chest;
+        fireBullet(muzzle, target, 0.004, 120, NPC.shotDamage, this, false);
+      }
+    }
+    if (dist > 14) return dir.scale(NPC.runSpeed);
+    if (dist < 5) return dir.scale(-1.6);
+    return Vector3.Zero();
+  }
+
+  private chooseAnimation(): void {
+    if (this.action) return;
+    const v = this.velocity, hs = Math.hypot(v.x, v.z);
+    if (this.airTime > 0.25) return this.anim.play('Falling');
+    if (this.state === 'fight' && this.role === 'shooter') {
+      if (hs < 0.4) return this.anim.play('RifleAimingIdle');
+      const f = this.forward, ahead = v.x * f.x + v.z * f.z;
+      return this.anim.play(ahead > 0 ? 'Running' : 'JogBack');
+    }
+    if (hs < 0.4) return this.anim.play(this.state === 'fight' ? 'FightIdle' : 'Idle');
+    if (hs < 2.6) return this.anim.play('Walk', Math.max(0.6, Math.min(1.5, hs / 1.4)));
+    return this.anim.play('Running', Math.max(0.7, Math.min(1.3, hs / 4.6)));
+  }
+
+  hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null): void {
+    if (!this.alive) return;
+    this.health = Math.max(0, this.health - damage);
+    this.hurtT = 0;
+    if (kind !== 'bullet') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
+    if (this.health <= 0) return this.die();
+    if (kind !== 'bullet' || damage >= 20 || Math.random() < 0.5) {
+      this.startAction(Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit', { speed: 1.5, dur: 0.5, lockMove: true });
+    }
+    if (from && !(from instanceof Npc)) this.fight(from); // a stray NPC bullet does not start a feud
+    if (this.role === 'civilian') this.flee(from ? from.feet : this.feet.subtract(dir));
+  }
+
+  private die(): void {
+    this.state = 'dead';
+    this.deadT = 0;
+    this.startAction(Math.random() < 0.5 ? 'Dying' : 'FallFlat', { hold: true, lockMove: true });
+    sfx.hurt();
+    const at = this.feet.clone();
+    setTimeout(() => effects.bloodPool(at), 1200);
+    // the capsule leaves: the body stays where it fell, nothing blocks on it
+    this.enabled = false;
+    this.cc.setPosition(new Vector3(this.home.x, -200, this.home.z));
+    this.gun?.holder.setEnabled(false);
+  }
+
+  private respawn(): void {
+    this.health = this.maxHealth;
+    this.state = 'wander';
+    this.action = null;
+    this.enemy = null;
+    this.goal = null;
+    this.enabled = true;
+    this.cc.setPosition(this.home.add(new Vector3(0, PLAYER.height / 2 + 0.3, 0)));
+    this.cc.setVelocity(Vector3.Zero());
+    this.syncBody();
+    this.anim.play('Idle');
+  }
+
+  /** Every rendered frame. */
+  render(dt: number): void {
+    this.anim.update(dt);
+    if (!this.gun) return;
+    const aiming = this.state === 'fight' && !this.action;
+    this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);
+    this.gun.holder.setEnabled(this.alive);
+    if (this.alive) placeGun(this.gun, this.bonePos('RightHand'), this.bonePos('RightForeArm'), this.aimAt, this.aimW);
+  }
+}

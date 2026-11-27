@@ -1,183 +1,228 @@
-// The player: a Mixamo character (shared animation library) moved by Havok's
-// character controller (slides along walls, climbs stairs, never shakes).
-import {
-  Scene, Vector3, TransformNode, AnimationGroup, LoadAssetContainerAsync, ShadowGenerator,
-  PhysicsCharacterController, CharacterSupportedState, AbstractMesh,
-} from '@babylonjs/core';
-import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
-import { PLAYER, ANIMATIONS_URL, PHYSICS } from './config';
-import { moveAxes, sprint, wasPressed } from './input';
+// The player: movement relative to the camera, weapons (fists, pistol, rifle),
+// punch combo + kick, aiming over the shoulder, health and respawn.
+import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
+import { PLAYER, WEAPONS, COMBAT, PHYSICS } from './config';
+import { Actor, HitKind, loadCharacter } from './character';
+import { moveAxes, sprint, wasPressed, isDown } from './input';
+import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
+import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
 
-const UP = new Vector3(0, 1, 0);
-const DOWN = new Vector3(0, -1, 0);
-const GRAVITY = new Vector3(0, PHYSICS.gravity, 0);
-const NO_AUTOPLAY = { pluginOptions: { gltf: { animationStartMode: GLTFLoaderAnimationStartMode.NONE } } };
+export interface PlayerEvents { onHurt?: () => void; onHitTarget?: () => void }
 
-/** Cross-fades looping animation groups by weight. */
-class Animator {
-  private weights = new Map<AnimationGroup, number>();
-  current = '';
-  constructor(public groups: Record<string, AnimationGroup>, public fade = 0.2) {}
-
-  play(name: string, speed = 1): void {
-    const g = this.groups[name];
-    if (!g) return;
-    g.speedRatio = speed;
-    if (this.current === name) return;
-    this.current = name;
-    if (!this.weights.has(g)) {
-      g.start(true, speed);
-      g.weight = 0;
-      this.weights.set(g, 0);
-    }
-  }
-
-  update(dt: number): void {
-    const target = this.groups[this.current];
-    const step = dt / this.fade;
-    for (const [g, w] of this.weights) {
-      const nw = g === target ? Math.min(1, w + step) : Math.max(0, w - step);
-      if (nw <= 0 && g !== target) { g.stop(); this.weights.delete(g); continue; }
-      g.weight = nw;
-      this.weights.set(g, nw);
-    }
-  }
-}
-
-export class Player {
-  body: TransformNode; // feet position, facing
-  cc: PhysicsCharacterController;
-  anim: Animator;
-  yaw = 0;
-  airTime = 0;
+export class Player extends Actor {
   driving = false;
+  weaponIndex = 0;
+  ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
+  guns: (Gun | null)[] = [];
+  cooldown = 0;
+  reloadT = 0;
+  aiming = false;
+  aimW = 0;
+  aimPoint = new Vector3();
+  combatT = 99; // time since the last fight move
+  deadT = 0;
+  queuedPunch = false;
+  shotQueued = 0; // a tap on the trigger waits a little for the aim
+  combo = 0;
+  events: PlayerEvents = {};
+  private spawn = new Vector3();
   private wish = new Vector3();
-  private desired = new Vector3();
-
-  private constructor(body: TransformNode, cc: PhysicsCharacterController, anim: Animator) {
-    this.body = body;
-    this.cc = cc;
-    this.anim = anim;
-  }
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void): Promise<Player> {
     onProgress('Chargement du personnage…');
-    const c = await LoadAssetContainerAsync(PLAYER.model, scene, NO_AUTOPLAY);
-    c.addAllToScene();
-    const body = new TransformNode('player', scene);
-    c.meshes[0].parent = body; // glTF __root__
-    c.meshes.forEach((m: AbstractMesh) => {
-      m.receiveShadows = true;
-      m.alwaysSelectAsActiveMesh = true; // animated skinned meshes have stale bounds
-      shadows?.addShadowCaster(m, false);
-    });
-    const nodes = new Map(c.transformNodes.map((t) => [t.name, t]));
-
-    onProgress('Chargement des animations…');
-    const lib = await LoadAssetContainerAsync(ANIMATIONS_URL, scene, NO_AUTOPLAY);
-    const restY = nodes.get('Hips')?.position.y ?? 1;
-    const groups: Record<string, AnimationGroup> = {};
-    for (const g of lib.animationGroups) {
-      // Retarget the library clip on this character's bones (same bone names)
-      const ag = g.clone(g.name, (t: { name: string }) => nodes.get(t.name) ?? t, true, true);
-      for (const ta of ag.targetedAnimations) {
-        // The library stores the hips height normalized (1 = rest height)
-        if (ta.target?.name === 'Hips' && ta.animation.targetProperty === 'position') {
-          ta.animation.setKeys(ta.animation.getKeys().map((k) => ({ ...k, value: (k.value as Vector3).scale(restY) })));
-        }
-      }
-      groups[g.name] = ag;
-    }
-
-    const cc = new PhysicsCharacterController(spawn.add(new Vector3(0, PLAYER.height / 2, 0)),
-      { capsuleHeight: PLAYER.height, capsuleRadius: PLAYER.radius }, scene);
-    cc.maxStepHeight = PLAYER.maxStepHeight;
-    cc.maxSlopeCosine = Math.cos((50 * Math.PI) / 180);
-    cc.characterStrength = 400; // can push light boxes, not cars
-    const anim = new Animator(groups);
-    anim.play('Idle');
-    const p = new Player(body, cc, anim);
-    p.syncBody();
+    const model = await loadCharacter(scene, shadows, PLAYER.model);
+    const p = new Player(scene, model, spawn, PLAYER.maxHealth);
+    p.spawn = spawn.clone();
+    onProgress('Chargement des armes…');
+    p.guns = await Promise.all(WEAPONS.map((w) => (w.model ? makeGun(scene, shadows, w) : Promise.resolve(null))));
     return p;
   }
 
-  get position(): Vector3 {
-    return this.body.getAbsolutePosition();
+  get weapon() { return WEAPONS[this.weaponIndex]; }
+  get armed() { return !!this.weapon.model; }
+  get position(): Vector3 { return this.model.body.getAbsolutePosition(); }
+
+  selectWeapon(i: number): void {
+    i = ((i % WEAPONS.length) + WEAPONS.length) % WEAPONS.length;
+    if (i === this.weaponIndex) return;
+    this.weaponIndex = i;
+    this.reloadT = 0;
+    this.cooldown = 0.25;
+    this.action = null;
   }
 
-  /** Movement relative to the camera yaw, called every physics step. */
-  step(dt: number, camYaw: number): void {
-    if (this.driving) return;
-    const cc = this.cc;
-    const support = cc.checkSupport(dt, DOWN);
-    const grounded = support.supportedState === CharacterSupportedState.SUPPORTED;
-    this.airTime = grounded ? 0 : this.airTime + dt;
+  reload(): void {
+    const a = this.ammo[this.weaponIndex], w = this.weapon;
+    if (!this.armed || this.reloadT > 0 || a.mag >= w.mag || a.reserve <= 0) return;
+    this.reloadT = 1.1;
+    sfx.reload();
+  }
 
+  /** One physics step. camYaw / camPos / camDir come from the camera. */
+  step(dt: number, camYaw: number, camPos: Vector3, camDir: Vector3): void {
+    if (this.driving) return;
+    this.hurtT += dt;
+    this.combatT += dt;
+    if (!this.alive) {
+      this.deadT += dt;
+      this.tickAction(dt);
+      this.move(dt, Vector3.Zero());
+      if (this.deadT > 4) this.respawn();
+      return;
+    }
+    if (this.hurtT > PLAYER.regenDelay) this.health = Math.min(this.maxHealth, this.health + PLAYER.regenRate * dt);
+
+    // ---- weapons
+    for (let i = 0; i < WEAPONS.length; i++) if (wasPressed('Digit' + (i + 1))) this.selectWeapon(i);
+    if (wasPressed('KeyX')) this.selectWeapon(this.weaponIndex + 1);
+    if (wasPressed('KeyR')) this.reload();
+    if (this.reloadT > 0) {
+      this.reloadT -= dt;
+      if (this.reloadT <= 0) {
+        const a = this.ammo[this.weaponIndex], take = Math.min(this.weapon.mag - a.mag, a.reserve);
+        a.mag += take; a.reserve -= take;
+      }
+    }
+    this.cooldown -= dt;
+    const fireHeld = isDown('Mouse0'), firePressed = wasPressed('Mouse0'), aimHeld = isDown('Mouse2');
+    if (firePressed && this.armed) this.shotQueued = 0.4;
+    this.shotQueued -= dt;
+    this.aiming = this.armed && (aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
+    this.aimW += ((this.aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 12);
+
+    // aim point: what is under the crosshair
+    this.aimPoint.copyFrom(castShot(camPos, camDir, 300, this).point);
+
+    // ---- movement wish (camera relative)
     const { x, y } = moveAxes();
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     this.wish.set(fx * y + fz * x, 0, fz * y - fx * x);
     const amount = Math.min(1, this.wish.length());
-    const speed = amount < 0.05 ? 0 : sprint() ? PLAYER.sprintSpeed : amount < 0.5 ? PLAYER.walkSpeed : PLAYER.runSpeed;
-    if (amount > 0.05) {
-      this.wish.normalize();
-      const target = Math.atan2(this.wish.x, this.wish.z);
-      let d = target - this.yaw;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.yaw += d * Math.min(1, dt * PLAYER.turnSpeed);
-    }
-    const forward = new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-    const current = cc.getVelocity();
-    let out: Vector3;
+    let speed = amount < 0.05 ? 0 : sprint() && !this.aiming ? PLAYER.sprintSpeed : amount < 0.5 || this.aiming ? PLAYER.walkSpeed + (this.aiming ? 0.6 : 0) : PLAYER.runSpeed;
+    if (this.action?.lockMove) speed = 0;
+    if (amount > 0.05) this.wish.normalize();
+    if (this.aiming) this.turnToward(camYaw, dt, 20);
+    else if (amount > 0.05 && !this.action?.lockMove) this.turnToward(Math.atan2(this.wish.x, this.wish.z), dt);
 
-    if (grounded) {
-      this.desired.copyFrom(this.wish).scaleInPlace(speed);
-      out = cc.calculateMovement(dt, forward, support.averageSurfaceNormal, current, support.averageSurfaceVelocity, this.desired, UP);
-      // keep the speed horizontal on slopes and stairs (from Babylon's sample)
-      out.subtractInPlace(support.averageSurfaceVelocity);
-      if (out.dot(UP) > 1e-3) {
-        const len = out.length();
-        out.normalizeFromLength(len);
-        const horiz = len / support.averageSurfaceNormal.dot(UP);
-        out = support.averageSurfaceNormal.cross(out).cross(UP).scale(horiz);
+    // ---- fight
+    if (!this.armed) {
+      if (firePressed) {
+        if (!this.action) this.punch(camYaw);
+        else if (this.action.name !== 'MmaKick') this.queuedPunch = true;
       }
-      out.addInPlace(support.averageSurfaceVelocity);
-      if (wasPressed('Space')) out.y = Math.sqrt(2 * -PHYSICS.gravity * PLAYER.jumpHeight);
+      if (wasPressed('KeyC') && !this.action) {
+        this.yaw = camYaw;
+        this.startAction('MmaKick', { speed: 1.5, hits: [0.42], damage: COMBAT.kickDamage, lockMove: true, low: true });
+        this.combatT = 0;
+      }
     } else {
-      this.desired.copyFrom(this.wish).scaleInPlace(Math.max(speed, PLAYER.airControl));
-      out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
-      out.y = current.y + PHYSICS.gravity * dt;
-      wasPressed('Space');
+      const w = this.weapon, a = this.ammo[this.weaponIndex];
+      const trigger = w.auto ? fireHeld || this.shotQueued > 0 : this.shotQueued > 0;
+      if (trigger && this.cooldown <= 0 && this.reloadT <= 0 && this.aimW > 0.6) {
+        if (a.mag > 0) {
+          a.mag--;
+          this.shotQueued = 0;
+          this.cooldown = 1 / w.fireRate;
+          const gun = this.guns[this.weaponIndex]!;
+          const res = fireBullet(muzzleWorld(gun), this.aimPoint, w.spread, w.range, w.damage, this, w.twoHands);
+          if (res.actor) this.events.onHitTarget?.();
+          this.combatT = 0;
+        } else {
+          this.shotQueued = 0;
+          sfx.empty();
+          this.cooldown = 0.3;
+          this.reload();
+        }
+      }
     }
-    cc.setVelocity(out);
-    cc.integrate(dt, support, GRAVITY);
-    this.syncBody();
+    const dmg = this.tickAction(dt);
+    if (dmg) meleeHit(this, dmg, !!this.action?.low);
+    if (!this.action && this.queuedPunch) { this.queuedPunch = false; this.punch(camYaw); }
 
-    // animation from the real speed (so it matches walls, slopes, pushes)
-    const hs = Math.hypot(out.x, out.z);
-    if (this.airTime > 0.25) this.anim.play('Falling');
-    else if (hs < 0.4) this.anim.play('Idle');
-    else if (hs < 2.6) this.anim.play('Walk', clamp(hs / 1.5, 0.6, 1.5));
-    else if (hs < 6) this.anim.play('Running', clamp(hs / 4.6, 0.7, 1.3));
-    else this.anim.play('Sprint', clamp(hs / 7, 0.8, 1.3));
+    // ---- jump and move
+    const jump = wasPressed('Space') && this.grounded && !this.action ? Math.sqrt(2 * -PHYSICS.gravity * PLAYER.jumpHeight) : 0;
+    this.move(dt, this.wish.scale(speed), jump);
+    this.chooseAnimation(amount);
   }
 
-  syncBody(): void {
-    if (this.driving) return;
-    this.body.position.copyFrom(this.cc.getPosition()).y -= PLAYER.height / 2 + 0.06; // controller keeps a small gap
-    this.body.rotation.y = this.yaw;
+  private punch(camYaw: number): void {
+    this.yaw = camYaw; // hits where the camera looks
+    const d = COMBAT.punchDamage;
+    if (this.combatT > 0.9) this.combo = 0;
+    if (this.combo === 0) this.startAction('LeadJab', { speed: 1.7, hits: [0.28], damage: d, dur: 0.55 });
+    else if (this.combo === 1) this.startAction('JabCross', { speed: 1.7, hits: [0.45], damage: d * 1.2, dur: 0.75 });
+    else this.startAction('FistFightA', { speed: 1.8, hits: [0.35, 0.7, 1.1], damage: d * 1.3, dur: 1.4, lockMove: true });
+    this.combo = (this.combo + 1) % 3;
+    this.combatT = 0;
+  }
+
+  private chooseAnimation(amount: number): void {
+    if (this.action) return;
+    const v = this.velocity, hs = Math.hypot(v.x, v.z);
+    if (this.airTime > 0.15) return this.anim.play('Falling');
+    if (this.armed && this.aimW > 0.3) {
+      if (hs < 0.4) return this.anim.play(this.weapon.twoHands && this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle');
+      // walk / strafe relative to where the body faces
+      const f = this.forward, side = v.x * f.z - v.z * f.x, ahead = v.x * f.x + v.z * f.z;
+      if (Math.abs(side) > Math.abs(ahead)) return this.anim.play(side > 0 ? 'StrafeRight' : 'StrafeLeft', clamp(hs / 2, 0.7, 1.4));
+      return this.anim.play(ahead > 0 ? 'Walk' : 'JogBack', clamp(hs / 1.8, 0.7, 1.4));
+    }
+    if (hs < 0.4) return this.anim.play(!this.armed && this.combatT < 4 ? 'FightIdle' : 'Idle');
+    if (hs < 2.6) return this.anim.play('Walk', clamp(hs / 1.5, 0.6, 1.5));
+    if (hs < 6) return this.anim.play('Running', clamp(hs / 4.6, 0.7, 1.3));
+    void amount;
+    return this.anim.play('Sprint', clamp(hs / 7, 0.8, 1.3));
+  }
+
+  hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null): void {
+    if (!this.alive || this.driving) return;
+    this.health = Math.max(0, this.health - damage);
+    this.hurtT = 0;
+    this.events.onHurt?.();
+    sfx.hurt();
+    if (kind !== 'bullet') this.push(dir.scale(kind === 'car' ? 8 : COMBAT.meleeKnockback).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
+    if (this.health <= 0) {
+      this.deadT = 0;
+      this.startAction('Dying', { hold: true, lockMove: true });
+      effects.bloodPool(this.feet);
+    } else if (kind !== 'bullet' || damage >= 20) {
+      this.startAction(Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit', { speed: 1.5, dur: 0.5, lockMove: true });
+    }
+  }
+
+  respawn(): void {
+    this.health = this.maxHealth;
+    this.action = null;
+    this.deadT = 0;
+    this.cc.setPosition(this.spawn.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
+    this.cc.setVelocity(Vector3.Zero());
+    this.ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
+    this.anim.play('Idle');
+  }
+
+  /** Every rendered frame: gun in the hand. */
+  render(): void {
+    this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive));
+    const g = this.guns[this.weaponIndex];
+    if (!g || this.driving) return;
+    placeGun(g, this.bonePos('RightHand'), this.bonePos('RightForeArm'), this.aimPoint, this.aimW);
   }
 
   enterCar(seatParent: TransformNode, seat: Vector3): void {
     this.driving = true;
-    this.body.parent = seatParent;
-    this.body.position.copyFrom(seat);
-    this.body.rotation.set(0, 0, 0);
+    this.enabled = false;
+    this.action = null;
+    this.model.body.parent = seatParent;
+    this.model.body.position.copyFrom(seat);
+    this.model.body.rotation.set(0, 0, 0);
+    this.cc.setPosition(new Vector3(0, -200, 0)); // capsule out of the way
     this.anim.play('SeatedIdle');
   }
 
   exitCar(at: Vector3, yaw: number): void {
     this.driving = false;
-    this.body.parent = null;
+    this.enabled = true;
+    this.model.body.parent = null;
     this.cc.setPosition(at.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
     this.cc.setVelocity(Vector3.Zero());
     this.yaw = yaw;

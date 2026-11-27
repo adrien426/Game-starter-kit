@@ -1,7 +1,7 @@
 // Third-person camera: mouse / touch orbit, never goes through walls
 // (a physics ray pulls it closer), auto-aligns behind the car.
 import { Scene, UniversalCamera, Vector3, PhysicsRaycastResult, PhysicsBody, PhysicsEngineV2 } from '@babylonjs/core';
-import { CAMERA } from './config';
+import { CAMERA, COMBAT, NOT_CHARS } from './config';
 import { consumeLook, look } from './input';
 
 export class FollowCam {
@@ -27,7 +27,7 @@ export class FollowCam {
    * @param target point to look at (world)
    * @param car when driving: its heading, speed and body (ignored by the wall ray)
    */
-  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody }): void {
+  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody }, aim = 0): void {
     const l = consumeLook();
     const touch = matchMedia('(pointer: coarse)').matches;
     const s = touch ? CAMERA.touchSensitivity / 2.4 : CAMERA.sensitivity;
@@ -44,9 +44,12 @@ export class FollowCam {
         this.pitch += (0.18 - this.pitch) * Math.min(1, dt * 1.5);
       }
     }
-    const want = Math.min(CAMERA.maxDistance, (car ? CAMERA.carDistance : CAMERA.distance) * this.zoom);
+    let want = Math.min(CAMERA.maxDistance, (car ? CAMERA.carDistance : CAMERA.distance) * this.zoom);
+    want += (COMBAT.aimDistance - want) * aim; // closer while aiming
 
     this.target.copyFrom(target);
+    // over the right shoulder while aiming
+    this.target.addInPlace(new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).scale(COMBAT.aimShoulder * aim));
     const cp = Math.cos(this.pitch);
     const dir = new Vector3(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     const end = this.target.add(dir.scale(want));
@@ -55,7 +58,7 @@ export class FollowCam {
     let d = want;
     const engine = this.scene.getPhysicsEngine() as PhysicsEngineV2 | null;
     if (engine) {
-      engine.raycastToRef(this.target, end, this.ray, car ? { ignoreBody: car.body } : undefined);
+      engine.raycastToRef(this.target, end, this.ray, car ? { ignoreBody: car.body, collideWith: NOT_CHARS } : { collideWith: NOT_CHARS });
       if (this.ray.hasHit) d = Math.max(0.35, Vector3.Distance(this.target, this.ray.hitPointWorld) - 0.3);
     }
     // closer at once (no clipping), farther smoothly
@@ -64,5 +67,10 @@ export class FollowCam {
     this.pos.copyFrom(this.target).addInPlace(dir.scale(this.dist));
     this.cam.position.copyFrom(this.pos);
     this.cam.setTarget(this.target);
+  }
+
+  /** Direction the camera looks at (for the crosshair ray). */
+  get direction(): Vector3 {
+    return this.cam.getDirection(Vector3.Forward());
   }
 }

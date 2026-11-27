@@ -21,6 +21,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #btn-help { pointer-events: auto; position: absolute; right: 12px; top: 10px; width: 40px; height: 40px; border-radius: 50%;
   border: 0; background: #000a; color: #fff; font-size: 20px; font-weight: 700; }
 
+#crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 2px #000; }
+#crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+#crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+#crosshair.hit::before, #crosshair.hit::after { background: #ff3b3b; }
+#hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0000099 100%); }
+#status { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
+.health { width: 200px; height: 12px; border-radius: 6px; background: #0008; overflow: hidden; border: 1px solid #fff4; }
+#health-bar { height: 100%; width: 100%; background: #66bb6a; transition: width .15s; }
+#weapon { font-weight: 700; text-shadow: 0 1px 3px #000; }
+
 #help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); z-index: 8;
   background: #141b24f2; border-radius: 16px; padding: 18px 22px; box-shadow: 0 10px 40px #0008; }
 #help h2 { margin: 0 0 10px; }
@@ -35,8 +46,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
   .stick { position: absolute; left: 28px; bottom: 28px; width: 130px; height: 130px; border-radius: 50%;
     background: #ffffff1c; border: 2px solid #ffffff40; pointer-events: auto; }
   .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: #ffffff70; }
-  .actions { position: absolute; right: 22px; bottom: 26px; display: grid; grid-template-columns: repeat(2, 72px); gap: 12px; pointer-events: auto; }
-  .actions button { width: 72px; height: 72px; border-radius: 50%; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; }
+  .actions { position: absolute; right: 18px; bottom: 22px; display: grid; grid-template-columns: repeat(3, 62px); gap: 10px; pointer-events: auto; }
+  .actions button { width: 62px; height: 62px; border-radius: 50%; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; }
   .actions button.on { background: #4fc3f7aa; }
   #speed { bottom: auto; top: 60px; }
+  #status { bottom: auto; top: 40px; }
 }

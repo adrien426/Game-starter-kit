@@ -15,10 +15,13 @@ export const PLAYER = {
   runSpeed: 4.6,
   sprintSpeed: 7.2,
   airControl: 2.5, // m/s speed reachable in the air
-  jumpHeight: 1.1,
+  jumpHeight: 1.7,
   turnSpeed: 12, // how fast the body turns toward the movement direction
   maxStepHeight: 0.38, // stairs and curbs up to this height are climbed
   enterCarDistance: 3.5,
+  maxHealth: 100,
+  regenDelay: 5, // s without damage before health comes back
+  regenRate: 8, // health per second
 };
 
 export const ANIMATIONS_URL = 'models/characters/animations.glb';
@@ -91,3 +94,64 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
 ];
 
 export const PLAYER_SPAWN: [number, number, number] = [11, 0.2, -23];
+
+// ---------------------------------------------------------------- combat
+
+export const COMBAT = {
+  punchDamage: 18,
+  kickDamage: 34,
+  punchRange: 1.5,
+  meleeKnockback: 3.5, // m/s given to whoever is hit
+  bulletImpulse: 60, // N.s on crates and cars
+  aimDistance: 2.4, // camera distance while aiming
+  aimShoulder: 0.5, // camera offset to the right while aiming
+};
+
+export interface WeaponDef {
+  id: string;
+  name: string;
+  model: string | null;
+  damage: number;
+  fireRate: number; // shots per second
+  auto: boolean;
+  mag: number;
+  reserve: number;
+  range: number;
+  spread: number; // rad
+  length: number; // real length of the model (m)
+  twoHands: boolean;
+}
+
+export const WEAPONS: WeaponDef[] = [
+  { id: 'fists', name: 'Poings', model: null, damage: 0, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0, twoHands: false },
+  { id: 'pistol', name: 'Pistolet', model: 'models/weapons/deagle.glb', damage: 34, fireRate: 4, auto: false, mag: 7, reserve: 63, range: 120, spread: 0.006, length: 0.27, twoHands: false },
+  { id: 'rifle', name: "Fusil d'assaut", model: 'models/weapons/ak.glb', damage: 22, fireRate: 10, auto: true, mag: 30, reserve: 270, range: 200, spread: 0.014, length: 0.88, twoHands: true },
+];
+
+// ---------------------------------------------------------------- NPCs
+// role: 'fighter' fights back with fists, 'shooter' shoots back with a pistol,
+// 'civilian' runs away. [model, role, x, z]
+export const NPCS: [string, 'fighter' | 'shooter' | 'civilian', number, number][] = [
+  ['models/characters/james.glb', 'fighter', 4, -32],
+  ['models/characters/pnj_agent.glb', 'fighter', 14, -34],
+  ['models/characters/pnj_soldat.glb', 'shooter', 22, -30],
+  ['models/characters/pnj_femme.glb', 'civilian', 10, -40],
+  ['models/characters/pnj_agent.glb', 'civilian', 18, -44],
+  ['models/characters/pnj_femme.glb', 'civilian', 21, 12],
+];
+
+export const NPC = {
+  maxHealth: 100,
+  walkSpeed: 1.3,
+  runSpeed: 4.4,
+  wanderRadius: 10,
+  punchDamage: 9,
+  shotDamage: 12,
+  shotHitChance: 0.35,
+  alertRadius: 25, // hears gunshots within this distance
+  respawnTime: 25,
+};
+
+/** Collision group of the characters' capsules (rays and cars ignore it). */
+export const CHAR_GROUP = 2;
+export const NOT_CHARS = 0xffffffff ^ CHAR_GROUP;

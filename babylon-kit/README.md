@@ -14,6 +14,11 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 - Un **garage** avec une voiture dedans.
 - Des **voitures physiques** (Citadine, Sportive, Police) : 4 suspensions par rayons, ressorts, amortisseurs,
   barres anti-roulis, pneus avec un angle de glissement (dérapage au frein à main).
+- **Combat** : poings (combo de 3 coups), coup de pied, pistolet, fusil d'assaut. On vise par-dessus l'épaule,
+  le haut du corps suit la visée, il y a des munitions, le rechargement, un éclair de tir, des traînées, des étincelles et du sang.
+- **Personnages qui réagissent** : deux bagarreurs ripostent aux poings, un soldat garde ses distances et tire,
+  les passants s'enfuient. Les coups de feu les alertent. Une voiture lancée les renverse.
+  Les morts tombent (flaque de sang), puis reviennent après 25 s. Le joueur a de la vie, et revient s'il est KO.
 - Une ville : routes, trottoirs, immeubles, lampadaires, arbres, une rampe de saut et une pyramide de caisses.
 - Ombres en cascade, reflets (éclairage par image), ciel, brume, bloom, tone mapping ACES.
 
@@ -25,8 +30,12 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | Clic puis souris | tourner la caméra |
 | Maj | sprinter |
 | Espace | sauter, frein à main |
+| Clic gauche | frapper / tirer |
+| Clic droit | viser |
+| C | coup de pied |
+| 1 2 3 / X | poings, pistolet, fusil / arme suivante |
+| R | recharger / remettre la voiture sur ses roues |
 | F | monter / descendre de voiture |
-| R | remettre la voiture sur ses roues |
 | Molette | zoom |
 
 `?quality=low` : sans ombres ni post-traitement (PC faibles).
@@ -47,7 +56,11 @@ npm run check    # vérification TypeScript
 src/config.ts    TOUS les réglages (vitesses, voitures, suspensions, positions de départ)
 src/main.ts      moteur, lumières, ciel, ombres, post-traitement, boucle de jeu (physique à 60 Hz fixe)
 src/world.ts     la carte : routes, immeubles, maison avec intérieur, garage, porte, escalier
-src/player.ts    bonhomme : chargement, animations, contrôleur de personnage Havok
+src/character.ts base commune joueur + PNJ : chargement, animations, contrôleur Havok, vie, actions
+src/player.ts    joueur : déplacement, armes, coups, visée
+src/npc.ts       PNJ : promenade, fuite, combat aux poings, tir
+src/combat.ts    tirs (rayon + capsules), coups, effets, sons synthétisés
+src/weapons.ts   armes dans la main (taille réelle, orientées vers la visée)
 src/vehicle.ts   voiture à suspensions par rayons sur un corps Havok
 src/camera.ts    caméra 3e personne qui ne traverse pas les murs
 src/input.ts     clavier, souris, tactile
@@ -61,4 +74,7 @@ public/          modèles .glb, textures, environnement, décodeur meshopt (tout
 - `getObjectCenterWorld()` renvoie la position du nœud, pas le centre de masse : le calculer soi-même.
 - Escaliers : les marches sont seulement visuelles, les pieds marchent sur une **rampe invisible**
   (comme dans les vrais jeux) : plus de bonhomme bloqué sur une marche.
+- Les capsules des personnages sont dans un groupe de collision à part (`CHAR_GROUP`) : les rayons
+  (balles, caméra, roues) les ignorent, et les balles testent les capsules par le calcul. La voiture les traverse,
+  et c'est `main.ts` qui gère le choc (le PNJ est renversé).
 - Porte : corps `ANIMATED` + `disablePreStep = false`, puis on bouge le mesh. Le corps suit et pousse ce qu'il touche.

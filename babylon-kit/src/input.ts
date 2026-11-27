@@ -41,6 +41,9 @@ export function consumeLook(): { dx: number; dy: number; wheel: number } {
 }
 
 export function initInput(canvas: HTMLCanvasElement): void {
+  // test hooks (automated browser tests cannot capture the mouse)
+  (window as any).__press = (code: string) => { pressed.add(code); };
+  (window as any).__hold = (code: string, on: boolean) => { if (on) { down.add(code); pressed.add(code); } else down.delete(code); };
   addEventListener('keydown', (e) => {
     if (e.repeat) return;
     down.add(e.code);
@@ -53,6 +56,14 @@ export function initInput(canvas: HTMLCanvasElement): void {
   // Mouse: click captures the pointer, then the mouse turns the camera
   const coarse = matchMedia('(pointer: coarse)').matches;
   if (!coarse) canvas.addEventListener('click', () => canvas.requestPointerLock?.());
+  // mouse buttons become keys 'Mouse0' (left: fire / punch) and 'Mouse2' (right: aim)
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('mousedown', (e) => {
+    if (document.pointerLockElement !== canvas) return; // the first click only captures the mouse
+    down.add('Mouse' + e.button);
+    pressed.add('Mouse' + e.button);
+  });
+  addEventListener('mouseup', (e) => down.delete('Mouse' + e.button));
   addEventListener('mousemove', (e) => {
     if (document.pointerLockElement !== canvas) return;
     look.dx += e.movementX;

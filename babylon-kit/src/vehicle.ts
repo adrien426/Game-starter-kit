@@ -5,7 +5,7 @@ import {
   PhysicsBody, PhysicsMotionType, PhysicsShapeContainer, PhysicsShapeBox, PhysicsRaycastResult, PhysicsEngineV2,
   PBRMaterial, Color3, Material, Node, AbstractMesh,
 } from '@babylonjs/core';
-import { CARS, CarType, SUSPENSION, PHYSICS } from './config';
+import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS } from './config';
 
 const UP = new Vector3(0, 1, 0);
 const FWD = new Vector3(0, 0, 1);
@@ -100,9 +100,14 @@ export class Car {
     const [W, Hh, L] = def.size;
     const shape = new PhysicsShapeContainer(scene);
     const lowY0 = 0.25, lowY1 = Hh * 0.62;
-    shape.addChild(new PhysicsShapeBox(new Vector3(0, (lowY0 + lowY1) / 2, 0), Quaternion.Identity(), new Vector3(W * 0.92, lowY1 - lowY0, L * 0.96), scene));
-    shape.addChild(new PhysicsShapeBox(new Vector3(0, (lowY1 + Hh * 0.95) / 2, -L * 0.05), Quaternion.Identity(), new Vector3(W * 0.82, Hh * 0.95 - lowY1, L * 0.5), scene));
+    const parts = [
+      new PhysicsShapeBox(new Vector3(0, (lowY0 + lowY1) / 2, 0), Quaternion.Identity(), new Vector3(W * 0.92, lowY1 - lowY0, L * 0.96), scene),
+      new PhysicsShapeBox(new Vector3(0, (lowY1 + Hh * 0.95) / 2, -L * 0.05), Quaternion.Identity(), new Vector3(W * 0.82, Hh * 0.95 - lowY1, L * 0.5), scene),
+    ];
+    for (const p of parts) { p.filterCollideMask = NOT_CHARS; shape.addChild(p); }
     shape.material = { friction: 0.3, restitution: 0.1 };
+    // the car goes through the characters' capsules: hitting people is handled in main.ts
+    shape.filterCollideMask = NOT_CHARS;
     const body = new PhysicsBody(chassis, PhysicsMotionType.DYNAMIC, false, scene);
     body.shape = shape;
     const hy = Hh * 0.7;
@@ -183,7 +188,7 @@ export class Car {
     const hits: { point: Vector3; normal: Vector3; load: number }[] = [];
     for (const wh of this.wheels) {
       const a = Vector3.TransformCoordinates(wh.attach, mtx);
-      engine.raycastToRef(a, a.subtract(up.scale(maxLen)), this.ray, { ignoreBody: this.body });
+      engine.raycastToRef(a, a.subtract(up.scale(maxLen)), this.ray, { ignoreBody: this.body, collideWith: NOT_CHARS });
       if (this.ray.hasHit) {
         const dist = Vector3.Distance(a, this.ray.hitPointWorld);
         wh.compression = maxLen - dist;
