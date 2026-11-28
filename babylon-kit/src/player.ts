@@ -36,8 +36,13 @@ export class Player extends Actor {
   private wish = new Vector3();
 
   private shadows: ShadowGenerator | null = null;
-  // the player is tougher than the NPCs (else the game is over too fast): a headshot hurts a lot but does not kill
-  zoneDamage = { head: 45, heart: 35, lungs: 14, belly: 16, arm: 6, leg: 5 };
+  // the player is tougher than the NPCs (else the game is over too fast): a headshot or the heart
+  // hurts a lot but does not kill at once, and the bleeding is slower and stops by itself
+  lethalDamage = 60;
+  bleedScale = 0.5;
+  isPlayer = true;
+  /** Never fully stuck: with both legs broken the player still drags himself along. */
+  get moveFactor(): number { const m = super.moveFactor; return m === 0 ? 0.25 : m; }
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void, url = PLAYER.model): Promise<Player> {
     onProgress('Chargement du personnage…');
@@ -121,7 +126,9 @@ export class Player extends Actor {
       if (this.deadT > 4) this.respawn();
       return;
     }
-    this.bleed = Math.max(0, this.bleed - dt * 0.2); // the player's wounds stop bleeding after a while
+    this.bleed = Math.max(0, this.bleed - dt * (0.2 + this.bleed * 0.03)); // the player's wounds stop bleeding after a while
+    // broken bones heal after a minute and a half (and at the respawn)
+    if (this.broken.size || this.noBreath) { this.fractureT += dt; if (this.fractureT > 90) { this.broken.clear(); this.noBreath = false; } }
     if (this.hurtT > PLAYER.regenDelay) this.health = Math.min(this.maxHealth, this.health + PLAYER.regenRate * dt);
 
     // ---- weapons
@@ -152,7 +159,7 @@ export class Player extends Actor {
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw);
     this.wish.set(fx * y + fz * x, 0, fz * y - fx * x);
     const amount = Math.min(1, this.wish.length());
-    let speed = amount < 0.05 ? 0 : sprint() && !this.aiming ? PLAYER.sprintSpeed : amount < 0.5 || this.aiming ? PLAYER.walkSpeed + (this.aiming ? 0.6 : 0) : PLAYER.runSpeed;
+    let speed = amount < 0.05 ? 0 : sprint() && !this.aiming && !this.noBreath && this.moveFactor === 1 ? PLAYER.sprintSpeed : amount < 0.5 || this.aiming ? PLAYER.walkSpeed + (this.aiming ? 0.6 : 0) : PLAYER.runSpeed;
     if (this.action?.lockMove) speed = 0;
     if (amount > 0.05) this.wish.normalize();
     if (this.aiming) this.turnToward(camYaw, dt, 20);
@@ -198,7 +205,8 @@ export class Player extends Actor {
           const muzzle = muzzleWorld(gun);
           let hit = false;
           for (let k = 0; k < (w.pellets ?? 1); k++) { // shotgun: a spray of pellets
-            const res = fireBullet(muzzle, this.aimPoint, w.spread, w.range, w.damage, this, w.twoHands, w.flame);
+            const shaky = (this.broken.has('armR') ? 3 : 1) * (w.twoHands && this.broken.has('armL') ? 2 : 1); // a broken arm shakes
+            const res = fireBullet(muzzle, this.aimPoint, w.spread * shaky + (shaky > 1 ? 0.01 : 0), w.range, w.damage, this, w.twoHands, w.flame);
             hit ||= !!res.actor;
           }
           if (hit) this.events.onHitTarget?.();
@@ -216,7 +224,7 @@ export class Player extends Actor {
       if (!this.swingHit && this.swingT >= this.swingDur * 0.42) {
         this.swingHit = true;
         const id = this.weapon.id, range = id === 'katana' ? 2.1 : id === 'bat' ? 1.9 : 1.2;
-        if (meleeHit(this, this.weapon.damage, false, null, range, id !== 'bat')) this.events.onHitTarget?.();
+        if (meleeHit(this, this.weapon.damage, false, null, range, id === 'bat' ? 'blunt' : id === 'knife' ? 'stab' : 'blade', id === 'knife' ? 1 : 1.6)) this.events.onHitTarget?.();
       }
       if (this.swingT >= this.swingDur || !this.weapon.melee) this.swingT = -1;
     }
@@ -294,7 +302,7 @@ export class Player extends Actor {
     this.velocity.setAll(0);
     this.ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
     this.clearWounds();
-    this.bleed = 0;
+    this.clearInjuries();
     this.anim.play('Idle');
   }
 
@@ -354,8 +362,14 @@ export class Player extends Actor {
     }
     const elbowDown = up.scale(-0.7);
     this.ik2('RightArm', 'RightForeArm', 'RightHand', hand, elbowDown.add(right.scale(0.7)));
-    if (id !== 'knife') this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', hand.subtract(dir.scale(0.13)), elbowDown.subtract(right.scale(0.7)));
-    const grip = Vector3.Lerp(this.bonePos('RightHand'), this.bonePos('RightHandMiddle1'), 0.6);
+    const grip = this.gripHand('Right', dir); // the handle across the palm
+    this.curlHand('Right'); // fingers closed on it
+    if (id !== 'knife') { // the other hand just below on the handle
+      const low = grip.subtract(dir.scale(0.1));
+      this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', low.subtract(grip.subtract(this.bonePos('RightHand'))), elbowDown.subtract(right.scale(0.7)));
+      this.gripHand('Left', dir);
+      this.curlHand('Left');
+    }
     placeGun(g, grip, dir);
   }
 

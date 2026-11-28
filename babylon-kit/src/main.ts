@@ -15,12 +15,13 @@ import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapo
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
+import { CURL } from './character';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
 import { Boat } from './boat';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
-import { initCombat, actors, effects, castShot } from './combat';
+import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit } from './combat';
 import { MapUI, Blip } from './minimap';
 
 // meshopt decoder served with the game (no external CDN)
@@ -415,7 +416,8 @@ async function main(): Promise<void> {
   });
 
   // ------------------------------------------------------------ HUD
-  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), hurtFx = $('hurt');
+  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), hurtFx = $('hurt'), injBox = $('injuries'), hitBox = $('hitinfo');
+  let injKey = '';
   let hurtFlash = 0, hitMark = 0;
   player.events.onHurt = () => { hurtFlash = 0.35; };
   player.events.onHitTarget = () => { hitMark = 0.15; };
@@ -435,6 +437,20 @@ async function main(): Promise<void> {
     hurtFlash = Math.max(0, hurtFlash - dt);
     hurtFx.style.opacity = String(Math.max(hurtFlash * 2, player.alive ? (1 - player.health / player.maxHealth) * 0.35 : 0.8));
     if (!player.alive) hint = 'Tu es KO… retour dans un instant';
+    // what the last shot / blow did inside the body
+    hitInfo.t += dt;
+    hitBox.hidden = hitInfo.t > 2.2 || !hitInfo.text;
+    if (!hitBox.hidden && hitBox.textContent !== (hitInfo.kill ? '💀 ' : '') + hitInfo.text) {
+      hitBox.textContent = (hitInfo.kill ? '💀 ' : '') + hitInfo.text;
+      hitBox.classList.toggle('kill', hitInfo.kill);
+    }
+    // the player's own injuries
+    const B: Record<string, string> = { legL: 'Jambe gauche cassée', legR: 'Jambe droite cassée', armL: 'Bras gauche cassé', armR: 'Bras droit cassé', pelvis: 'Bassin cassé', spine: 'Dos touché' };
+    const lines = [...player.broken].map((b) => '🦴 ' + B[b]);
+    if (player.noBreath) lines.push('🫁 Poumon touché : pas de sprint');
+    if (player.bleed > 0.3) lines.push('🩸 ' + (player.bleed > 4 ? 'Hémorragie grave' : player.bleed > 1.5 ? 'Hémorragie' : 'Saigne un peu'));
+    const k = lines.join('|');
+    if (k !== injKey) { injKey = k; injBox.innerHTML = lines.map((l) => `<span>${l}</span>`).join(''); }
   };
 
   progress('Prêt !', 1);
@@ -463,7 +479,7 @@ async function main(): Promise<void> {
 
   // test hooks
   (window as any).__weapons = WEAPONS;
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, CURL, fireBullet, meleeHit, hitInfo, get driving() { return driving; } };
 }
 
 main().catch((e) => {

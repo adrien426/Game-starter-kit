@@ -40,6 +40,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 .aim-btn { display: none; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0000099 100%); }
 #status { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
+/* the player's injuries (broken bones, bleeding) and what the last shot hit */
+#injuries { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 700; color: #ffd0d0; text-shadow: 0 1px 2px #000; max-width: 240px; }
+#injuries:empty { display: none; }
+#hitinfo { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); padding: 4px 10px; border-radius: 8px;
+  background: #000a; color: #fff; font-weight: 800; font-size: 14px; white-space: nowrap; pointer-events: none; }
+#hitinfo.kill { background: #b71c1ccc; }
 .health { width: 200px; height: 12px; border-radius: 6px; background: #0008; overflow: hidden; border: 1px solid #fff4; }
 #health-bar { height: 100%; width: 100%; background: #66bb6a; transition: width .15s; }
 #weapon { font-weight: 700; text-shadow: 0 1px 3px #000; }

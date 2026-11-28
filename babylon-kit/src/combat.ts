@@ -6,6 +6,17 @@ import {
 } from '@babylonjs/core';
 import { COMBAT, NOT_CHARS, SETTINGS } from './config';
 import type { Actor, HitKind } from './character';
+import type { WoundKind } from './anatomy';
+
+/** What the player's last hit did (shown under the crosshair). */
+export const hitInfo = { text: '', t: 99, kill: false };
+function tellHit(shooter: Actor | null, target: Actor): void {
+  if (!shooter?.isPlayer || !target.lastWound) return;
+  const w = target.lastWound;
+  hitInfo.text = w.labels.join(' · ');
+  hitInfo.kill = !target.alive;
+  hitInfo.t = 0;
+}
 
 export interface Damageable extends Actor {
   hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null, point?: Vector3): void;
@@ -77,7 +88,8 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   noise(muzzle, shooter);
   if (res.actor) {
     res.actor.addWound(res.point);
-    res.actor.hit(res.actor.bulletHit(res.point, damage, d), d, 'bullet', shooter, res.point); // head / heart kill, legs barely
+    res.actor.hit(res.actor.bulletHit(res.point, damage, d), d, 'bullet', shooter, res.point); // what it crossed inside the body
+    tellHit(shooter, res.actor);
     effects.burst(res.point, 'blood');
   } else if (res.dist < range) {
     effects.burst(res.point, 'spark');
@@ -93,7 +105,7 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
 
 /** Punch / kick in front of the attacker. Returns true if something was hit. */
 /** only: if set, nobody else can be hit (NPCs never hit each other). */
-export function meleeHit(attacker: Actor, damage: number, low: boolean, only: Actor | null = null, range = COMBAT.punchRange, blade = false): boolean {
+export function meleeHit(attacker: Actor, damage: number, low: boolean, only: Actor | null = null, range = COMBAT.punchRange, kind: WoundKind | null = null, power = 1): boolean {
   const center = attacker.feet.add(new Vector3(0, low ? 0.8 : 1.3, 0)).add(attacker.forward.scale(range * 0.6));
   let touched = false;
   for (const a of actors) {
@@ -103,9 +115,20 @@ export function meleeHit(attacker: Actor, damage: number, low: boolean, only: Ac
     const flat = Math.hypot(center.x - p.x, center.z - p.z);
     if (dy > -0.2 && dy < a.height + 0.2 && flat < a.radius + 0.6 + (range - COMBAT.punchRange) * 0.6) {
       const dir = attacker.forward;
-      a.hit(damage, dir, 'melee', attacker);
-      if (blade) { a.addWound(a.bonePos('Spine2').add(dir.scale(-0.12))); a.bleed = Math.min(a.bleed + 2, 10); } // a cut bleeds
-      effects.burst(center, damage > 25 || blade ? 'blood' : 'dust');
+      let dmg = damage;
+      if (kind) {
+        // a sword / knife / bat: where it lands on the body (anatomy.ts)
+        const parts = kind === 'blunt' ? ['Head', 'Spine2', 'Spine1', 'LeftArm', 'RightArm', 'LeftUpLeg', 'RightLeg']
+          : kind === 'stab' ? ['Spine1', 'Spine', 'Spine2', 'Spine1', 'LeftArm', 'Neck']
+            : ['Neck', 'Spine2', 'Spine1', 'Spine', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightUpLeg'];
+        const bone = parts[Math.floor(Math.random() * parts.length)];
+        const p = a.bonePos(bone).add(dir.scale(-0.08));
+        dmg = a.bladeHit(p, dir, kind, power, damage * 0.4);
+        if (kind !== 'blunt') a.addWound(p);
+      }
+      a.hit(dmg, dir, 'melee', attacker);
+      tellHit(attacker, a);
+      effects.burst(center, damage > 25 || (kind && kind !== 'blunt') ? 'blood' : 'dust');
       touched = true;
     }
   }

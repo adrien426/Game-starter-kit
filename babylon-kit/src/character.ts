@@ -7,6 +7,7 @@ import {
   PBRMaterial, DynamicTexture, MeshUVSpaceRenderer, Material,
 } from '@babylonjs/core';
 import { effects } from './combat';
+import { woundFromHit, Wound, WoundKind, Limb } from './anatomy';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
 import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP, WATER, FALL } from './config';
 
@@ -148,6 +149,9 @@ export function raySegment(o: Vector3, d: Vector3, maxT: number, p0: Vector3, p1
   return Math.max(0, s * maxT - Math.sqrt(r * r - dist * dist));
 }
 
+/** Finger bend axis (local) for Mixamo hands. */
+export const CURL = { axis: [0, 0, 1], thumb: [0, 0, 1], sign: 1, palm: -1 };
+
 let bloodTex: DynamicTexture | null = null;
 
 /** Blood splatter drawn once: dark wet centre, irregular edge, droplets. */
@@ -236,7 +240,10 @@ export class Actor {
     let best = -1;
     for (const [a, b, r] of WOUND_BONES) {
       if (!this.model.nodes.has(a) || !this.model.nodes.has(b)) continue;
-      const t = raySegment(o, d, maxT, this.bonePos(a), this.bonePos(b), r * 1.15); // + clothes
+      const pa = this.bonePos(a);
+      let pb = this.bonePos(b);
+      if (a === 'Spine2') pb = Vector3.Lerp(pa, pb, 0.5); // the top of the chest is rounded: the neck stays thin
+      const t = raySegment(o, d, maxT, pa, pb, r * 1.15); // + clothes
       if (t >= 0 && (best < 0 || t < best)) best = t;
     }
     return best;
@@ -266,15 +273,90 @@ export class Actor {
     return 'belly';
   }
 
-  /** A bullet: damage from the body part and the gun's power; the lungs keep bleeding. */
+  /** A bullet: what it crosses inside the body (anatomy.ts) gives the damage, the bleeding, the broken bones. */
   bulletHit(p: Vector3, gunDamage: number, dir?: Vector3): number {
-    const zone = this.hitZone(p, dir);
-    this.lastZone = zone;
-    if (zone === 'lungs') this.bleed = Math.min(this.bleed + 4, 10);
-    if (zone === 'belly') this.bleed = Math.min(this.bleed + 1, 10);
+    this.lastZone = this.hitZone(p, dir);
     const power = Math.max(0.45, Math.min(2.2, gunDamage / 30)); // pistol ~1, sniper 2.2, a shotgun pellet ~0.5
-    return this.zoneDamage[zone] * (this.zoneDamage[zone] >= 999 ? 1 : power);
+    const w = woundFromHit(this, p, dir ?? this.forward.scale(-1), 'bullet', power);
+    return this.applyWound(w, Math.min(1.6, 0.6 + power * 0.4));
   }
+
+  /** A blow (sword, knife, bat) at this point of the body. */
+  bladeHit(p: Vector3, dir: Vector3, kind: WoundKind, power: number, base: number): number {
+    return this.applyWound(woundFromHit(this, p, dir, kind, power), 1) + base;
+  }
+
+  // ---- injuries (anatomy)
+  /** Broken bones / paralysis: what no longer works. */
+  broken = new Set<Limb>();
+  /** Everything that was hit, most recent last (French, for the screen). */
+  injuries: string[] = [];
+  noBreath = false;
+  lastWound: Wound | null = null;
+  /** The player is tougher: nothing kills at once, bleeding is slower. */
+  lethalDamage = 9999;
+  bleedScale = 1;
+  isPlayer = false;
+
+  /** Takes a wound: bleeding, broken bones; returns the damage to apply now. */
+  applyWound(w: Wound, scale: number): number {
+    this.lastWound = w;
+    this.bleed = Math.min(this.bleed + w.bleed * this.bleedScale, 40);
+    for (const b of w.breaks) this.broken.add(b);
+    if (w.noBreath) this.noBreath = true;
+    for (const l of w.labels) { const i = this.injuries.indexOf(l); if (i >= 0) this.injuries.splice(i, 1); this.injuries.push(l); }
+    if (this.injuries.length > 8) this.injuries.shift();
+    if (w.breaks.length) this.fractureT = 0;
+    return w.lethal ? this.lethalDamage : w.damage * scale;
+  }
+  fractureT = 0;
+
+  clearInjuries(): void {
+    this.broken.clear();
+    this.injuries = [];
+    this.noBreath = false;
+    this.bleed = 0;
+    this.lastWound = null;
+  }
+
+  /** Legs: 1 = fine, a broken leg = limping, both legs / pelvis / spine = cannot walk. */
+  get moveFactor(): number {
+    const b = this.broken;
+    if (b.has('spine') || b.has('pelvis') || (b.has('legL') && b.has('legR'))) return 0;
+    return b.has('legL') || b.has('legR') ? 0.4 : 1;
+  }
+
+  /**
+   * Closes the fingers around a handle (after the animations): each finger joint turns
+   * inward, the thumb less. Mixamo hands are open in most clips.
+   */
+  curlHand(side: 'Left' | 'Right', amount = 1): void {
+    const s = 1; // same bend axis on both hands (Mixamo)
+    void side;
+    for (const fgr of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) {
+      for (let j = 1; j <= 3; j++) {
+        const n = this.model.nodes.get(`${side}Hand${fgr}${j}`);
+        if (!n?.rotationQuaternion) continue;
+        const a = (fgr === 'Thumb' ? 0.35 : j === 1 ? 1.25 : 1.0) * amount;
+        const ax = fgr === 'Thumb' ? CURL.thumb : CURL.axis;
+        n.rotationQuaternion.multiplyInPlace(Quaternion.RotationAxis(new Vector3(ax[0], ax[1], ax[2] * s), a * CURL.sign));
+      }
+    }
+  }
+
+  /** The bone (of the hit list) closest to a point, relative to its thickness. */
+  closestBone(p: Vector3): string {
+    let best = 'Spine1', bd = Infinity;
+    for (const [a, b, r] of WOUND_BONES) {
+      if (a === 'Head' && !this.model.nodes.has('HeadTop_End')) continue;
+      const pa = this.bonePos(a), pb = this.bonePos(b), ab = pb.subtract(pa);
+      const t = Math.max(0, Math.min(1, Vector3.Dot(p.subtract(pa), ab) / Math.max(1e-6, ab.lengthSquared())));
+      const d = Vector3.Distance(p, pa.add(ab.scale(t))) / r;
+      if (d < bd) { bd = d; best = a; }
+    }
+    return best;
+  }
+
   lastZone: HitZone | null = null;
 
   /** Damage taken (overridden by the player and the NPCs). */
@@ -283,6 +365,8 @@ export class Actor {
   /** Moves toward a horizontal velocity (wish = direction * speed). */
   move(dt: number, wish: Vector3, jumpSpeed = 0): void {
     const cc = this.cc;
+    const mf = this.moveFactor; // broken leg: limping, cannot jump
+    if (mf < 1) { wish = wish.scale(mf); jumpSpeed = 0; }
     const support = cc.checkSupport(dt, DOWN);
     this.jumpLock -= dt;
     if (this.bleed > 0 && this.alive) { // a wound that keeps bleeding
@@ -535,6 +619,27 @@ export class Actor {
     Quaternion.FromUnitVectorsToRef(d1, d2, q);
     const r = Quaternion.Slerp(Quaternion.Identity(), q, w);
     bone.rotationQuaternion = r.multiply(bone.rotationQuaternion); // after the animation's rotation
+  }
+
+  /**
+   * Turns the wrist so a handle along `dir` lies across the palm (index side toward `dir`).
+   * Returns the point in the palm where the handle goes.
+   */
+  gripHand(side: 'Left' | 'Right', dir: Vector3): Vector3 {
+    const hand = this.model.nodes.get(side + 'Hand');
+    const parent = hand?.parent as TransformNode | null;
+    if (hand?.rotationQuaternion && parent && this.model.nodes.has(side + 'HandIndex1') && this.model.nodes.has(side + 'HandPinky1')) {
+      const across = this.bonePos(side + 'HandIndex1').subtract(this.bonePos(side + 'HandPinky1'));
+      const inv = parent.getWorldMatrix().clone().invert();
+      const d1 = Vector3.TransformNormal(across, inv).normalize(), d2 = Vector3.TransformNormal(dir, inv).normalize();
+      const q = new Quaternion();
+      Quaternion.FromUnitVectorsToRef(d1, d2, q);
+      hand.rotationQuaternion = q.multiply(hand.rotationQuaternion);
+    }
+    const h = this.bonePos(side + 'Hand'), m = this.bonePos(side + 'HandMiddle1');
+    const across = this.bonePos(side + 'HandIndex1').subtract(this.bonePos(side + 'HandPinky1'));
+    const normal = Vector3.Cross(m.subtract(h), across).normalize().scale(side === 'Right' ? CURL.palm : -CURL.palm);
+    return Vector3.Lerp(h, m, 0.75).add(normal.scale(0.03));
   }
 
   bendSpine(pitch: number, bones = ['Spine1', 'Spine2']): void {

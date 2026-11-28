@@ -118,6 +118,12 @@ export const CARS: Record<string, CarType> = {
     // pedals: offsets from the crank axle (the "crank" node of the model turns with the rear wheel)
     ride: { saddle: [0, 1.04, -0.32], grips: [0.19, 0.94, 0.53], pedals: [[-0.105, 0.067, 0.171], [0.105, -0.058, -0.164]], lean: 0.6 },
   },
+  bmx: {
+    name: 'BMX', model: 'models/vehicles/bmx.glb', bike: true,
+    size: [0.6, 1.1, 1.75], wheelRadius: 0.33, wheelX: 0.1, wheelZ: 0.551, wheelY: 0.33,
+    seat: [0, 0.38, -0.22], roof: 9, mass: 80, engineForce: 1500, topSpeedKmh: 55, grip: 1.4, noNitro: true,
+    ride: { saddle: [0, 0.81, -0.28], grips: [0.36, 1.1, 0.37], pedals: [[0.17, 0.026, -0.153], [-0.147, 0.035, 0.153]], lean: 0.35 },
+  },
   scooter: {
     name: 'Trottinette', model: 'models/vehicles/scooter.glb', bike: true, rider: 'standing',
     size: [0.45, 1.14, 1.12], wheelRadius: 0.11, wheelX: 0.1, wheelZ: 0.42, wheelY: 0.11,
@@ -251,6 +257,8 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['military', -3.2, -120, Math.PI],
   ['monster', 3.2, 120, 0],
   ['jawa', 25.2, -16.5, 0],
+  ['bmx', 27.0, -16.5, 0],
+  ['bmx', -8.4, 70, 0],
   ['sonic', -60, 3.4, Math.PI / 2],
   ['vespa', -8.4, -30, Math.PI],
   ['spy', 8.4, 60, 0],
@@ -279,6 +287,7 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['spy', 82.7, 27.5, Math.PI],
   ['bicycle', 85.3, 27.5, Math.PI],
   ['scooter', 87.6, 27.5, Math.PI],
+  ['bmx', 89.6, 27.5, Math.PI],
 ];
 
 // ---------------------------------------------------------------- sea, helicopter, boat
@@ -361,6 +370,7 @@ export interface WeaponDef {
   zoom?: boolean; // sniper: the view zooms in while aiming
   flame?: boolean; // flamethrower: short range, fire effect
   flip?: boolean; // the model's muzzle / blade points to -Z: turned around
+  grip?: number; // where the hand holds it, from the back (0..1); default 0.3 (guns)
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -382,9 +392,9 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'sniper', name: 'Sniper', model: 'models/weapons/sniper.glb', damage: 130, fireRate: 0.7, auto: false, mag: 5, reserve: 30, range: 500, spread: 0, length: 1.25, twoHands: true, zoom: true, flip: true },
   { id: 'sniper2', name: 'Sniper lourd', model: 'models/weapons/sniper2.glb', damage: 200, fireRate: 0.5, auto: false, mag: 4, reserve: 20, range: 600, spread: 0, length: 1.2, twoHands: true, zoom: true, flip: true },
   { id: 'flamethrower', name: 'Lance-flammes', model: 'models/weapons/flamethrower.glb', damage: 7, fireRate: 20, auto: true, mag: 100, reserve: 400, range: 14, spread: 0.09, length: 1.0, twoHands: true, flame: true, flip: true },
-  { id: 'bat', name: 'Batte', model: 'models/weapons/bat.glb', damage: 32, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.85, twoHands: false, melee: true, flip: true },
-  { id: 'knife', name: 'Couteau', model: 'models/weapons/knife.glb', damage: 40, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.3, twoHands: false, melee: true, flip: true },
-  { id: 'katana', name: 'Katana', model: 'models/weapons/katana.glb', damage: 55, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 1.0, twoHands: false, melee: true, flip: true },
+  { id: 'bat', name: 'Batte', model: 'models/weapons/bat.glb', damage: 32, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.85, twoHands: false, melee: true, grip: 0.2 },
+  { id: 'knife', name: 'Couteau', model: 'models/weapons/knife.glb', damage: 40, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.3, twoHands: false, melee: true, flip: true, grip: 0.16 },
+  { id: 'katana', name: 'Katana', model: 'models/weapons/katana.glb', damage: 55, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 1.0, twoHands: false, melee: true, flip: true, grip: 0.22 },
 ];
 /** What the player owns at the start (the rest is in the gun shop). */
 export const STARTING_WEAPONS = ['fists', 'pistol', 'rifle'];

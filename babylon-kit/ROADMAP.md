@@ -17,9 +17,12 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Armes en grille avec photos (3 par ligne, 2 lignes, on glisse) ; 20 armes : fusils à pompe, snipers (zoom), mitraillettes, lance-flammes, batte, couteau, katana…
 - [x] **Véhicules du Drive, étape 1** : 11 voitures (taxi, police US, berline, compacte, classique, muscle car, supercar, camionnette, pick-up, blindé, monster truck) et 4 motos (Sonic, Jawa, Vespa, Hypersport), en ville et dans le showroom agrandi (2 rangées)
 - [x] James n'est plus transparent ; vrais coups de katana / batte / couteau ; tirs sur le squelette (tête et cœur tuent, même de dos) ; visée à la première personne (V / « 🎯 Viser », petit carré)
+- [x] Corps humain réaliste : os (crâne, vertèbres, côtes, clavicules, bassin, fémur, tibia, humérus…), organes (cerveau, cœur, poumons, foie, rate, reins, intestins), artères (carotide, aorte, fémorale) ; os cassés (on boite, on tombe, on lâche son arme), hémorragies ; ce qui a été touché s'affiche
+- [x] Batte, katana, couteau bien tenus (poing fermé sur le manche, deux mains)
+- [x] BMX
 
 ## Ensuite
-- [ ] Véhicules du Drive, étape 2 : yachts, sous-marin (plonger), BMX
+- [ ] Véhicules du Drive, étape 2 : yachts, sous-marin (plonger)
 - [ ] Véhicules du Drive, étape 3 : avion (piste, décollage), véhicule militaire Wolverine
 - [ ] Encore plus de modèles du Drive : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
