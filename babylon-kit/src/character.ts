@@ -113,7 +113,8 @@ export interface Action {
   low?: boolean; // kick: hits lower
 }
 
-export type HitKind = 'melee' | 'bullet' | 'car' | 'fall';
+export type HitKind = 'melee' | 'bullet' | 'car' | 'fall' | 'bleed';
+export type HitZone = 'head' | 'heart' | 'lungs' | 'belly' | 'arm' | 'leg';
 
 // Body parts for wounds: [bone, next bone, flesh radius (m)]
 const WOUND_BONES: [string, string, number][] = [
@@ -198,11 +199,13 @@ export class Actor {
   get feet(): Vector3 { this.model.body.computeWorldMatrix(true); return this.model.body.getAbsolutePosition(); } // fresh after a teleport
   get forward(): Vector3 { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
-  /** Damage factor of a bullet in the head (the player survives one, NPCs do not). */
-  headshotFactor = 5;
+  /** Damage of a bullet per body part, for a "normal" gun (x weapon power). NPCs: head and heart kill at once. */
+  zoneDamage: Record<HitZone, number> = { head: 999, heart: 999, lungs: 20, belly: 27, arm: 9, leg: 7 };
+  /** Bleeding (health per second), e.g. after a bullet in the lungs. */
+  bleed = 0;
 
-  /** Where a bullet hit: x headshotFactor in the head or neck, 0.6 in an arm or a leg, 1 in the body. */
-  hitZoneFactor(p: Vector3): number {
+  /** Which body part a bullet hit: head, heart, lungs, belly, arm or leg. */
+  hitZone(p: Vector3): HitZone {
     let best = '', bd = Infinity;
     for (const [a, b, r] of WOUND_BONES) {
       const pa = this.bonePos(a), pb = this.bonePos(b), ab = pb.subtract(pa);
@@ -210,8 +213,25 @@ export class Actor {
       const d = Vector3.Distance(p, pa.add(ab.scale(t))) / r; // relative to the thickness of the part
       if (d < bd) { bd = d; best = a; }
     }
-    if (best === 'Head' || best === 'Neck') return this.headshotFactor;
-    return /Arm|Leg/.test(best) ? 0.6 : 1;
+    if (best === 'Head' || best === 'Neck') return 'head';
+    if (/Arm/.test(best)) return 'arm';
+    if (/Leg/.test(best)) return 'leg';
+    if (best === 'Spine2' || best === 'Spine1') {
+      // the heart: a little left of the breastbone, at the front of the chest
+      const right = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      const heart = Vector3.Lerp(this.bonePos('Spine1'), this.bonePos('Spine2'), 0.7).subtract(right.scale(0.05)).add(this.forward.scale(0.06));
+      return Vector3.Distance(p, heart) < 0.1 ? 'heart' : 'lungs';
+    }
+    return 'belly';
+  }
+
+  /** A bullet: damage from the body part and the gun's power; the lungs keep bleeding. */
+  bulletHit(p: Vector3, gunDamage: number): number {
+    const zone = this.hitZone(p);
+    if (zone === 'lungs') this.bleed = Math.min(this.bleed + 2.5, 6);
+    if (zone === 'belly') this.bleed = Math.min(this.bleed + 0.6, 6);
+    const power = Math.max(0.45, Math.min(2.2, gunDamage / 30)); // pistol ~1, sniper 2.2, a shotgun pellet ~0.5
+    return this.zoneDamage[zone] * (this.zoneDamage[zone] >= 999 ? 1 : power);
   }
 
   /** Damage taken (overridden by the player and the NPCs). */
@@ -222,6 +242,10 @@ export class Actor {
     const cc = this.cc;
     const support = cc.checkSupport(dt, DOWN);
     this.jumpLock -= dt;
+    if (this.bleed > 0 && this.alive) { // a wound that keeps bleeding
+      this.health -= this.bleed * dt;
+      if (this.health <= 0) { this.health = 0.01; this.hit(1, Vector3.Zero(), 'bleed', null); }
+    }
     const wasAir = !this.grounded;
     this.grounded = support.supportedState === CharacterSupportedState.SUPPORTED && this.jumpLock <= 0;
     // landing: a hard impact hurts (a jump from a roof can kill)
