@@ -1,7 +1,7 @@
 // The player: movement relative to the camera, weapons (fists, pistol, rifle),
 // punch combo + kick, aiming over the shoulder, health and respawn.
 import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
-import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS } from './config';
+import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS, SETTINGS } from './config';
 import { Actor, Animator, HitKind, loadCharacter } from './character';
 import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
@@ -66,7 +66,10 @@ export class Player extends Actor {
   get weapon() { return WEAPONS[this.weaponIndex]; }
   get armed() { return !!this.weapon.model && !this.weapon.melee; }
   /** Weapons the player has (more are taken in the gun shop). */
-  owned = new Set<string>(STARTING_WEAPONS);
+  owned = new Set<string>((() => { // kept from one game to the next
+    try { const l = JSON.parse(SETTINGS.get('weapons', '[]')); return Array.isArray(l) ? [...STARTING_WEAPONS, ...l.filter((id: string) => WEAPONS.some((w) => w.id === id))] : STARTING_WEAPONS; }
+    catch { return STARTING_WEAPONS; }
+  })());
   get ownedIndexes(): number[] { return WEAPONS.map((w, i) => (this.owned.has(w.id) ? i : -1)).filter((i) => i >= 0); }
 
   /** Gun shop: the weapon is added, loaded, and taken in hand. */
@@ -74,6 +77,7 @@ export class Player extends Actor {
     const i = WEAPONS.findIndex((w) => w.id === id);
     if (i < 0) return;
     this.owned.add(id);
+    SETTINGS.set('weapons', JSON.stringify([...this.owned]));
     this.ammo[i] = { mag: WEAPONS[i].mag, reserve: WEAPONS[i].reserve };
     this.selectWeapon(i);
   }

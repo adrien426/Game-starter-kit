@@ -11,7 +11,7 @@ import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -233,8 +233,22 @@ async function main(): Promise<void> {
     if (driving && !player.alive) bailOut();
     // gun shop: the pad by the counter opens the weapon choice
     const atCounter = !driving && Math.hypot(gunShopCounter.x - player.position.x, gunShopCounter.z - player.position.z) < 1.0;
-    shopItem = atCounter ? 'Armurerie' : '';
+    // ... or walk up to a weapon on the wall and take it
+    const pp = player.position;
+    const inShop = !driving && pp.x > 76 && pp.x < 96 && pp.z > -28 && pp.z < -14;
+    let wallPick: { id: string; name: string } | undefined;
+    if (inShop && pp.z < -24.8) {
+      let bd = 0.7;
+      for (const w of wallWeapons) { const d = Math.abs(w.x - pp.x); if (d < bd) { bd = d; wallPick = w; } }
+    }
+    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : '';
     if (atCounter && wasPressed('KeyF')) { clearPressed(); menus.openWheel(true); }
+    if (wallPick && wasPressed('KeyF')) {
+      const had = player.owned.has(wallPick.id);
+      player.giveWeapon(wallPick.id);
+      map?.showToast(had ? `${wallPick.name} : munitions pleines` : `${wallPick.name} est à toi !`);
+      clearPressed();
+    }
     if (wasPressed('KeyF')) {
       if (driving) {
         bailOut(); // always possible, even moving (jumping out of a fast vehicle hurts)
@@ -270,7 +284,8 @@ async function main(): Promise<void> {
     hint = driving
       ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
-      : shopItem ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
+      : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
+      : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
     nearVehicle = !!near;
   });
@@ -308,7 +323,7 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const el = driving ? 'Sortir' : shopItem ? 'Armes' : 'Monter';
+    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : shopItem ? 'Prendre' : 'Monter';
     if (enterBtn.textContent !== el) enterBtn.textContent = el;
     document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 
@@ -442,7 +457,7 @@ async function main(): Promise<void> {
 
   // test hooks
   (window as any).__weapons = WEAPONS;
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, get driving() { return driving; } };
 }
 
 main().catch((e) => {

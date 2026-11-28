@@ -838,6 +838,8 @@ async function makeStadium(): Promise<void> {
 
 /** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
 export const gunShopCounter = new Vector3();
+/** Weapons hanging on the gun shop wall: walk up to one to take it. */
+export const wallWeapons: { id: string; name: string; x: number }[] = [];
 
 function signTexture(text: string, bg: string, fg: string): DynamicTexture {
   const t = new DynamicTexture('sign-' + text, { width: 1024, height: 192 }, scene, true);
@@ -894,7 +896,8 @@ async function makeShops(): Promise<void> {
   const step = (x1 - x0 - 2) / perRow;
   for (const [k, w] of shown.entries()) {
     const row = k < perRow ? 0 : 1, col = row ? k - perRow : k;
-    const x = x0 + 1 + step * (col + 0.5), y = row ? 1.25 : 2.65;
+    const x = x0 + 1 + step * (col + (row ? 1 : 0.5)), y = row ? 1.25 : 2.65; // lower row shifted half a step: one weapon per spot
+    wallWeapons.push({ id: w.id, name: w.name, x });
     boxMinMax('rack', x - step * 0.46, y - 0.5, -27.85, x + step * 0.46, y + 0.55, -27.7, board, { physics: false });
     const g = await makeGun(scene, shadows, w);
     g.holder.setEnabled(true);
@@ -909,6 +912,10 @@ async function makeShops(): Promise<void> {
     tag.material = tm;
     tag.isPickable = false;
   }
+  // yellow strip along the wall: stand in front of a weapon to take it
+  const strip = colorMat('wallStrip', '#ffb300', 0.6);
+  strip.emissiveColor = new Color3(0.3, 0.2, 0);
+  boxMinMax('wallStrip', x0 + 0.6, 0.06, -26.9, x1 - 0.6, 0.075, -25.0, strip, { physics: false, shadow: false });
   // the counter pad: stand on it to choose
   const padMat = colorMat('pad', '#ffb300', 0.5);
   padMat.emissiveColor = new Color3(0.55, 0.36, 0);

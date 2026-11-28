@@ -48,7 +48,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | Molette | zoom |
 | Maj (en voiture / moto) | nitro |
 | Stade (⚽ sur la carte) | entrer dans le carré jaune lance directement un match de Fc27 (copie dans public/fc27, sans menus ni multijoueur ; « Retour à la ville » à la fin ou dans la pause) (bouton « Retour à la ville ») |
-| Showroom (🚗) / Armurerie (🔫) | choisir un véhicule / prendre une arme sur le tapis jaune (F ou « Prendre ») |
+| Showroom (🚗) / Armurerie (🔫) | choisir un véhicule / prendre une arme : devant le mur (bande jaune) ou au comptoir (grille). Les armes prises sont gardées |
 | Garage (G sur la carte) | s'y arrêter répare la voiture (bosses, fumée) |
 | Tab / « Arme » (garder) | tes armes en grille (photos), on glisse pour voir les autres |
 | Échap / P / ❚❚ | menu pause : personnage, qualité, son, caméra |
