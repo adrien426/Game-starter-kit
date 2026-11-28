@@ -15,9 +15,12 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] **Armurerie** (route de la mer) : 8 armes exposées (Glock, AUG, M16, Minigun, Railgun, Katana…), on les prend sur le tapis jaune
 - [x] Port : 8 bateaux dont 3 jet-skis (modèles du Drive, les .usdz sont maintenant convertis)
 - [x] Armes en grille avec photos (3 par ligne, 2 lignes, on glisse) ; 20 armes : fusils à pompe, snipers (zoom), mitraillettes, lance-flammes, batte, couteau, katana…
+- [x] **Véhicules du Drive, étape 1** : 11 voitures (taxi, police US, berline, compacte, classique, muscle car, supercar, camionnette, pick-up, blindé, monster truck) et 4 motos (Sonic, Jawa, Vespa, Hypersport), en ville et dans le showroom agrandi (2 rangées)
 
 ## Ensuite
-- [ ] Encore plus de modèles du Drive : motos et vélos .usdz (BMX, VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
+- [ ] Véhicules du Drive, étape 2 : yachts, sous-marin (plonger), BMX
+- [ ] Véhicules du Drive, étape 3 : avion (piste, décollage), véhicule militaire Wolverine
+- [ ] Encore plus de modèles du Drive : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
 - [ ] Piscine pour nager
