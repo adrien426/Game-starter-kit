@@ -266,7 +266,7 @@ export class MapUI {
     if (!this.isOpen) this.drawMini();
   }
 
-  private showToast(text: string): void {
+  showToast(text: string): void {
     this.toast.textContent = text;
     this.toast.hidden = false;
     this.toastT = 2.5;

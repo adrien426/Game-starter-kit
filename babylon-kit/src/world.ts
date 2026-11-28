@@ -16,6 +16,23 @@ export interface World {
 let scene: Scene;
 let shadows: ShadowGenerator | null;
 
+/** Street lamps: a fast car knocks them over. */
+export interface Lamp { pole: Mesh; head: Mesh; agg: PhysicsAggregate; x: number; z: number; broken: boolean }
+export const lamps: Lamp[] = [];
+
+/** The lamp falls: its fixed collider becomes a free body pushed by the car. */
+export function breakLamp(l: Lamp, push: Vector3): void {
+  if (l.broken) return;
+  l.broken = true;
+  l.agg.dispose();
+  l.head.setParent(l.pole);
+  const agg = new PhysicsAggregate(l.pole, PhysicsShapeType.CYLINDER, { mass: 60, friction: 0.6, restitution: 0.1 }, scene);
+  // pushed at the bottom: the top swings and it falls in the car's direction
+  agg.body.setLinearVelocity(push.scale(0.6).add(new Vector3(0, 1.5, 0)));
+  agg.body.setAngularVelocity(new Vector3(push.z, 0, -push.x).scale(0.35));
+  l.agg = agg;
+}
+
 // ---------------------------------------------------------------- map data (mini-map, GPS)
 
 /** Axis-aligned rectangle on the ground: x0, z0, x1, z1 (meters). */
@@ -550,10 +567,11 @@ function makeCity(): void {
       c.position.set(x, 2.5, z);
       c.material = pole;
       shadows?.addShadowCaster(c, false);
-      new PhysicsAggregate(c, PhysicsShapeType.CYLINDER, { mass: 0 }, scene);
+      const agg = new PhysicsAggregate(c, PhysicsShapeType.CYLINDER, { mass: 0 }, scene);
       const h = MeshBuilder.CreateBox('lampHead', { width: 0.5, height: 0.15, depth: 0.3 }, scene);
       h.position.set(x, 5, z);
       h.material = head;
+      lamps.push({ pole: c, head: h, agg, x, z, broken: false });
     }
   }
 }
