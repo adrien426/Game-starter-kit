@@ -16,16 +16,20 @@ export async function makeGun(scene: Scene, shadows: ShadowGenerator | null, def
   const c = await containers.get(def.model!)!;
   const inst = c.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
   const root = inst.rootNodes[0] as TransformNode;
-  root.computeWorldMatrix(true);
-  const { min, max } = root.getHierarchyBoundingVectors(true);
+  // the model turned around if its muzzle / blade points to -Z
+  const pivot = new TransformNode('gunPivot-' + def.id, scene);
+  root.parent = pivot;
+  if (def.flip) pivot.rotation.y = Math.PI;
+  pivot.computeWorldMatrix(true);
+  const { min, max } = pivot.getHierarchyBoundingVectors(true);
   const size = max.subtract(min), center = min.add(max).scale(0.5);
   const holder = new TransformNode('gun-' + def.id, scene);
-  root.parent = holder;
-  // grip ~30% from the back of the gun, a bit below the centre (model forward = +Z)
-  root.position.set(-center.x, -center.y - size.y * 0.15, -min.z - size.z * 0.3);
+  pivot.parent = holder;
+  // grip ~30% from the back of the gun, a bit below the centre (forward = +Z)
+  pivot.position.set(-center.x, -center.y - size.y * 0.15, -min.z - size.z * 0.3);
   const k = def.length / Math.max(size.x, size.y, size.z);
   holder.scaling.setAll(k);
-  root.getChildMeshes(false).forEach((m: AbstractMesh) => { shadows?.addShadowCaster(m, false); m.receiveShadows = true; m.isPickable = false; });
+  pivot.getChildMeshes(false).forEach((m: AbstractMesh) => { shadows?.addShadowCaster(m, false); m.receiveShadows = true; m.isPickable = false; });
   holder.setEnabled(false);
   return { def, holder, muzzleLocal: new Vector3(0, 0.02 / k, size.z * 0.72) };
 }

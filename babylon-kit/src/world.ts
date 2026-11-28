@@ -6,7 +6,8 @@ import {
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
-import { WATER, QUALITY, FOOTBALL } from './config';
+import { WATER, QUALITY, FOOTBALL, WEAPONS } from './config';
+import { makeGun, placeGun } from './weapons';
 
 export interface World {
   update(dt: number, playerPos: Vector3): void;
@@ -833,6 +834,98 @@ async function makeStadium(): Promise<void> {
   footballEntry.mesh = sq;
 }
 
+// ---------------------------------------------------------------- shops: car showroom, gun shop
+
+/** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
+export const gunShopCounter = new Vector3();
+/** Weapons hanging on the gun shop wall: walk up to one to take it. */
+export const wallWeapons: { id: string; name: string; x: number }[] = [];
+
+function signTexture(text: string, bg: string, fg: string): DynamicTexture {
+  const t = new DynamicTexture('sign-' + text, { width: 1024, height: 192 }, scene, true);
+  const g = t.getContext() as CanvasRenderingContext2D;
+  g.fillStyle = bg; g.fillRect(0, 0, 1024, 192);
+  g.fillStyle = fg; g.font = '900 120px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 512, 100);
+  t.update();
+  return t;
+}
+
+/** A shop: floor, three walls, a front with an opening (on the min-Z or max-Z side, toward the road), a roof, a lit sign. */
+function makeShop(x0: number, z0: number, x1: number, z1: number, front: 'minZ' | 'maxZ', door: [number, number], H: number, wallColor: string, floorColor: string, sign: string, signColors: [string, string]): void {
+  const zf = front === 'minZ' ? z0 : z1, zb = front === 'minZ' ? z1 : z0, out = front === 'minZ' ? -1 : 1;
+  const m = colorMat('shopWall-' + sign, wallColor, 0.7);
+  boxMinMax('shopFloor', x0, 0, z0, x1, 0.06, z1, colorMat('shopFloor-' + sign, floorColor, 0.15), { tile: 3, shadow: false });
+  wall('x', zb, x0, x1, 0, H, [], m); // back
+  wall('z', x0, z0, z1, 0, H, [], m);
+  wall('z', x1, z0, z1, 0, H, [], m);
+  wall('x', zf, x0, x1, 0, H, [{ a: door[0], b: door[1], bottom: 0, top: Math.min(H - 0.6, 4.2) }], m); // front, open
+  boxMinMax('shopRoof', x0 - 0.3, H, z0 - 0.3, x1 + 0.3, H + 0.3, z1 + 0.3, colorMat('roof', '#5b5f66', 0.8));
+  // sign over the entrance
+  const s = MeshBuilder.CreatePlane('sign', { width: Math.min(12, x1 - x0 - 2), height: 1.5 }, scene);
+  s.position.set((door[0] + door[1]) / 2, H - 0.15, zf + out * 0.2);
+  if (out > 0) s.rotation.y = Math.PI; // the plane faces -Z by default
+  const sm = new StandardMaterial('signMat-' + sign, scene);
+  sm.emissiveTexture = signTexture(sign, signColors[0], signColors[1]);
+  sm.diffuseColor = Color3.Black(); sm.disableLighting = true;
+  s.material = sm;
+  s.isPickable = false;
+  // ceiling lights
+  const lamp = colorMat('shopLamp', '#ffffff');
+  lamp.emissiveColor = new Color3(1, 0.97, 0.9);
+  for (let x = x0 + 3; x < x1 - 1; x += 6) boxMinMax('shopLight', x - 1, H - 0.08, (z0 + z1) / 2 - 0.25, x + 1, H - 0.02, (z0 + z1) / 2 + 0.25, lamp, { physics: false, shadow: false });
+  const light = new PointLight('shopLight', new Vector3((x0 + x1) / 2, H - 0.6, (z0 + z1) / 2), scene);
+  light.intensity = 25; light.range = Math.max(x1 - x0, z1 - z0); light.diffuse = new Color3(1, 0.96, 0.9);
+  MAP.buildings.push([x0, z0, x1, z1]);
+}
+
+async function makeShops(): Promise<void> {
+  // car showroom, east of the house: the cars inside are real, take the one you want
+  makeShop(46, 11, 80, 21.5, 'minZ', [47.5, 78.5], 5.2, '#e9ecef', '#f4f5f7', 'SHOWROOM AUTO', ['#101820', '#4fc3f7']);
+  MAP.icons.push({ x: 63, z: 16, label: '🚗', color: '#0277bd', name: 'Showroom' });
+  // gun shop, by the sea road: every weapon on the back wall
+  const [x0, z0, x1, z1] = [76, -28, 96, -14];
+  makeShop(x0, z0, x1, z1, 'maxZ', [84.5, 87.5], 4.2, '#3d3a36', '#5a5450', 'ARMURERIE', ['#1a0f0a', '#ffb300']);
+  MAP.icons.push({ x: 86, z: -21, label: '🔫', color: '#6d4c41', name: 'Armurerie' });
+  // counter
+  boxMinMax('counter', 79, 0, -18.4, 84, 1.0, -17.6, colorMat('counter', '#2a2420', 0.5));
+  // the weapon wall (all but the fists), two rows, each with its name
+  const board = colorMat('board', '#1f1b18', 0.8);
+  const shown = WEAPONS.filter((w) => w.model);
+  const perRow = Math.ceil(shown.length / 2);
+  const step = (x1 - x0 - 2) / perRow;
+  for (const [k, w] of shown.entries()) {
+    const row = k < perRow ? 0 : 1, col = row ? k - perRow : k;
+    const x = x0 + 1 + step * (col + (row ? 1 : 0.5)), y = row ? 1.25 : 2.65; // lower row shifted half a step: one weapon per spot
+    wallWeapons.push({ id: w.id, name: w.name, x });
+    boxMinMax('rack', x - step * 0.46, y - 0.5, -27.85, x + step * 0.46, y + 0.55, -27.7, board, { physics: false });
+    const g = await makeGun(scene, shadows, w);
+    g.holder.setEnabled(true);
+    g.holder.scaling.scaleInPlace(Math.min(1, (step * 0.85) / w.length)); // long guns a bit smaller to fit
+    placeGun(g, new Vector3(x - Math.min(w.length, step * 0.85) * 0.2, y + 0.08, -27.4), new Vector3(1, 0, 0));
+    const tag = MeshBuilder.CreatePlane('tag', { width: step * 0.85, height: 0.22 }, scene);
+    tag.position.set(x, y - 0.36, -27.68);
+    tag.rotation.y = Math.PI;
+    const tm = new StandardMaterial('tagMat-' + w.id, scene);
+    tm.emissiveTexture = signTexture(w.name.toUpperCase(), '#1f1b18', '#ffb300');
+    tm.diffuseColor = Color3.Black(); tm.disableLighting = true;
+    tag.material = tm;
+    tag.isPickable = false;
+  }
+  // yellow strip along the wall: stand in front of a weapon to take it
+  const strip = colorMat('wallStrip', '#ffb300', 0.6);
+  strip.emissiveColor = new Color3(0.3, 0.2, 0);
+  boxMinMax('wallStrip', x0 + 0.6, 0.06, -26.9, x1 - 0.6, 0.075, -25.0, strip, { physics: false, shadow: false });
+  // the counter pad: stand on it to choose
+  const padMat = colorMat('pad', '#ffb300', 0.5);
+  padMat.emissiveColor = new Color3(0.55, 0.36, 0);
+  const pad = MeshBuilder.CreateGround('shopPad', { width: 1.6, height: 1.2 }, scene);
+  pad.position.set(81.5, 0.07, -16.6);
+  pad.material = padMat;
+  pad.isPickable = false;
+  gunShopCounter.copyFrom(pad.position);
+}
+
 // ---------------------------------------------------------------- build
 
 export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: AbstractMesh | null = null): Promise<World> {
@@ -844,6 +937,7 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   const sea = makeSea(sky);
   await makeTrees();
   await makeStadium();
+  await makeShops();
 
   const tmp = new Vector3();
   const world: World = {

@@ -2,17 +2,18 @@
 // sky, shadows, post-processing, game loop (fixed 60 Hz physics step).
 import '@babylonjs/loaders/glTF';
 import {
-  Engine, Scene, Vector3, Color3, Color4, HavokPlugin, DirectionalLight, HemisphericLight, CubeTexture,
+  Engine, Scene, Vector3, TransformNode, Color3, Color4, HavokPlugin, DirectionalLight, HemisphericLight, CubeTexture,
   CascadedShadowGenerator, ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration,
   MeshBuilder, MeshoptCompression, PhysicsEngineV2,
 } from '@babylonjs/core';
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
+import { Menus } from './menus';
 import { Player } from './player';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
@@ -97,10 +98,11 @@ async function main(): Promise<void> {
   initCombat(scene);
   progress('Construction de la ville…', 0.2);
   const world = await createWorld(scene, shadows, skybox);
-  const player = await Player.create(scene, shadows, new Vector3(...PLAYER_SPAWN), (t) => progress(t, 0.5));
+  const savedChar = CHARACTERS[Number(SETTINGS.get('character', '0')) || 0] ?? CHARACTERS[0];
+  const player = await Player.create(scene, shadows, new Vector3(...PLAYER_SPAWN), (t) => progress(t, 0.5), savedChar.url);
   progress('Chargement des voitures…', 0.75);
   const cars: Vehicle[] = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
-  cars.push(await Heli.create(scene, shadows), await Boat.create(scene, shadows));
+  cars.push(await Heli.create(scene, shadows), ...await Promise.all(BOAT_SPAWNS.map(([t, x, z, h]) => Boat.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
   Npc.listen(npcs);
@@ -127,6 +129,35 @@ async function main(): Promise<void> {
   let map: MapUI | null = null;
   let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
+  // crashes: the camera shakes, a real hit hurts the driver
+  for (const c of cars) {
+    if (!(c instanceof Car)) continue;
+    c.onCrash = (hard) => {
+      if (c !== driving) return;
+      cam.shake = Math.max(cam.shake, Math.min(1, hard / 18));
+      if (hard > 9) player.crashHurt((hard - 9) * (c.kind === 'bike' ? 6 : 4)); // on two wheels it hurts more
+    };
+  }
+
+  /** Leave the vehicle; when it moves, the player keeps its speed, rolls and gets hurt. */
+  const bailOut = () => {
+    if (!driving) return;
+    const v = driving.body.getLinearVelocity().clone();
+    const speed = Math.hypot(v.x, v.z);
+    player.exitCar(driving.exitPoint(), driving.yaw);
+    driving = null;
+    clearPressed();
+    if (!player.alive) { player.startAction('Dying', { hold: true, lockMove: true }); return; }
+    if (speed > 5) {
+      player.push(new Vector3(v.x, Math.max(0, v.y), v.z).scale(0.6));
+      player.startAction('RunToRolling', { speed: 1.4, dur: 1.0, lockMove: true });
+      if (speed > 9) player.crashHurt((speed - 9) * 2.5);
+    }
+  };
+
+  const touchUI = matchMedia('(pointer: coarse)').matches;
+  let nearVehicle = false;
+  let shopItem = ''; // the weapon on display in front of the player (gun shop)
   const nearestCar = () => {
     let best: Vehicle | null = null, bd = Infinity;
     for (const c of cars) {
@@ -152,7 +183,7 @@ async function main(): Promise<void> {
         const ahead = Math.abs(c.speed) * PHYSICS.step * 2;
         if (Math.abs(p.x) < c.size[0] / 2 + 0.15 && Math.abs(p.z) < c.size[2] / 2 + 0.15 + ahead) {
           breakLamp(l, v);
-          c.impact(v.normalizeToNew(), 3 + Math.abs(c.speed) * 0.3);
+          c.impact(v.normalizeToNew(), 4 + Math.abs(c.speed) * 0.5); // the lamp breaks, the car still gets a dent
           v.scaleInPlace(0.82); // the impact costs some speed
           c.body.setLinearVelocity(v);
           c.prevV.copyFrom(v);
@@ -177,6 +208,10 @@ async function main(): Promise<void> {
     }
   };
 
+  // pause menu, character choice, weapon wheel (on foot only for the last two)
+  const menus = new Menus(player, cam.cam, () => !driving && player.alive);
+  menus.onShopTake = (name, had) => map?.showToast(had ? `${name} : munitions pleines` : `${name} ajouté !`);
+
   // football: the yellow square by the stadium opens the real Fc27 game
   let entryArmed = true; // must step out of the square before it can start again
   const inEntry = () => !driving && Math.abs(player.position.x - footballEntry.pos.x) < footballEntry.half && Math.abs(player.position.z - footballEntry.pos.z) < footballEntry.half;
@@ -194,13 +229,29 @@ async function main(): Promise<void> {
         openMiniGame(FOOTBALL.gameUrl, () => clearPressed());
       }
     } else entryArmed = true;
+    // dead in a crash: thrown out of the vehicle
+    if (driving && !player.alive) bailOut();
+    // gun shop: the pad by the counter opens the weapon choice
+    const atCounter = !driving && Math.hypot(gunShopCounter.x - player.position.x, gunShopCounter.z - player.position.z) < 1.0;
+    // ... or walk up to a weapon on the wall and take it
+    const pp = player.position;
+    const inShop = !driving && pp.x > 76 && pp.x < 96 && pp.z > -28 && pp.z < -14;
+    let wallPick: { id: string; name: string } | undefined;
+    if (inShop && pp.z < -24.8) {
+      let bd = 0.7;
+      for (const w of wallWeapons) { const d = Math.abs(w.x - pp.x); if (d < bd) { bd = d; wallPick = w; } }
+    }
+    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : '';
+    if (atCounter && wasPressed('KeyF')) { clearPressed(); menus.openWheel(true); }
+    if (wallPick && wasPressed('KeyF')) {
+      const had = player.owned.has(wallPick.id);
+      player.giveWeapon(wallPick.id);
+      map?.showToast(had ? `${wallPick.name} : munitions pleines` : `${wallPick.name} est à toi !`);
+      clearPressed();
+    }
     if (wasPressed('KeyF')) {
       if (driving) {
-        if (Math.abs(driving.speed) < 4 || driving.kind === 'boat') {
-          player.exitCar(driving.exitPoint(), driving.yaw);
-          driving = null;
-          clearPressed();
-        }
+        bailOut(); // always possible, even moving (jumping out of a fast vehicle hurts)
       } else {
         const c = nearestCar();
         if (c) { driving = c; headDrop = 0; player.enterCar(c.seatParent, c.seat(), c.riderPose); cam.yaw = c.yaw; clearPressed(); }
@@ -208,7 +259,9 @@ async function main(): Promise<void> {
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
 
-    player.step(dt, cam.yaw, cam.aimOrigin, cam.direction);
+    if (menus.charselOpen) player.move(dt, Vector3.Zero()); // choosing a character: stand still
+    else player.step(dt, cam.yaw, cam.aimOrigin, cam.direction);
+    menus.step(dt);
     for (const n of npcs) n.step(dt, player);
     for (const c of cars) {
       if (c === driving) {
@@ -227,15 +280,20 @@ async function main(): Promise<void> {
 
     // hint text
     const near = !driving && nearestCar();
+    const out = touchUI ? 'Sortir' : 'F : sortir';
     hint = driving
-      ? (driving.kind === 'heli' ? 'Espace ↑ · Maj ↓' + (Math.abs(driving.speed) < 4 ? ' · F : descendre' : '')
-        : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? 'F : descendre' : '')
-      : near ? `F : monter (${near.name})` : world.hint;
+      ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+        : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
+      : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
+      : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
+      : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
+    nearVehicle = !!near;
   });
 
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
   const fireBtn = document.querySelector('#touch [data-key="Mouse0"]') as HTMLElement;
+  const enterBtn = document.querySelector('#touch [data-key="KeyF"]') as HTMLElement;
   const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
@@ -245,7 +303,9 @@ async function main(): Promise<void> {
     effects.update(dt);
     for (const n of npcs) n.render(dt);
     player.render(dt);
-    if (driving) {
+    if (menus.charselOpen) {
+      menus.renderCharsel(dt);
+    } else if (driving) {
       const t = driving.position.add(new Vector3(0, driving.kind === 'heli' ? 2.5 : 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
@@ -263,6 +323,9 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
+    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : shopItem ? 'Prendre' : 'Monter';
+    if (enterBtn.textContent !== el) enterBtn.textContent = el;
+    document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 
     const car = driving instanceof Car ? driving : null;
     nitroBox.hidden = !car || !!car.def.noNitro;
@@ -273,6 +336,7 @@ async function main(): Promise<void> {
       nitroBox.classList.toggle('on', car.boosting);
     }
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
+    cam.scope += ((!driving && player.weapon.zoom && player.aimW > 0.6 ? 1 : 0) - cam.scope) * Math.min(1, dt * 6); // sniper scope
     document.body.classList.toggle('in-heli', driving?.kind === 'heli');
     document.body.classList.toggle('in-boat', driving?.kind === 'boat');
     document.body.classList.toggle('no-nitro', driving instanceof Car && !!driving.def.noNitro); // bicycle, scooter: no use for that button
@@ -285,11 +349,11 @@ async function main(): Promise<void> {
   });
 
   /** Bicycle / scooter: hips on the saddle, leaning forward, hands on the grips, feet on the turning pedals. */
-  const ridePose = (car: Car) => {
-    const r = car.def.ride!;
-    const M = car.lean.computeWorldMatrix(true);
+  type RidePose = { saddle?: [number, number, number]; grips?: [number, number, number]; pedals?: [number, number, number][]; lean: number };
+  const ridePose = (seatParent: TransformNode, gltfSpace: boolean, r: RidePose, crank?: TransformNode) => {
+    const M = seatParent.computeWorldMatrix(true);
     const inv = M.clone().invert();
-    const toWorld = (p: number[]) => Vector3.TransformCoordinates(new Vector3(-p[0], p[1], p[2]), M); // glTF X is mirrored
+    const toWorld = (p: number[]) => Vector3.TransformCoordinates(new Vector3(gltfSpace ? -p[0] : p[0], p[1], p[2]), M); // glTF X is mirrored
     const right = Vector3.TransformNormal(Vector3.Right(), M).normalize();
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), M).normalize();
     const up = Vector3.Cross(fwd, right).normalize();
@@ -298,6 +362,7 @@ async function main(): Promise<void> {
       const want = toWorld(r.saddle).add(up.scale(0.1)).add(fwd.scale(0.03));
       body.position.addInPlace(Vector3.TransformNormal(want.subtract(player.bonePos('Hips')), inv));
     }
+    if (!r.grips) return; // a boat with a wheel: just seated
     // hands: the grip on each side of the bike
     const gL = toWorld(r.grips), gR = toWorld([-r.grips[0], r.grips[1], r.grips[2]]);
     const [lh, rh] = Vector3.Dot(gL.subtract(gR), right) < 0 ? [gL, gR] : [gR, gL];
@@ -314,8 +379,8 @@ async function main(): Promise<void> {
     player.ik2('LeftArm', 'LeftForeArm', 'LeftHand', lh, elbow.subtract(right.scale(0.8)));
     player.ik2('RightArm', 'RightForeArm', 'RightHand', rh, elbow.add(right.scale(0.8)));
     // feet: on the pedals, which turn with the crank
-    if (r.pedals && car.crank) {
-      const C = car.crank.computeWorldMatrix(true);
+    if (r.pedals && crank) {
+      const C = crank.computeWorldMatrix(true);
       const [p0, p1] = r.pedals.map((p) => Vector3.TransformCoordinates(new Vector3(p[0], p[1], p[2]), C).add(up.scale(0.06)));
       const [lf, rf] = Vector3.Dot(p0.subtract(p1), right) < 0 ? [p0, p1] : [p1, p0];
       const knee = fwd.add(up.scale(0.3));
@@ -341,7 +406,8 @@ async function main(): Promise<void> {
       const head = Vector3.TransformCoordinates(top, inv);
       headDrop = Math.min(0.6, Math.max(0, headDrop + head.y - (driving.roof - 0.07)));
       player.model.body.position.y = driving.seat().y - headDrop;
-      if (driving instanceof Car && driving.def.ride) ridePose(driving);
+      if (driving instanceof Car && driving.def.ride) ridePose(driving.lean, true, driving.def.ride, driving.crank);
+      else if (driving instanceof Boat) ridePose(driving.chassis, false, driving.ride);
     }
   });
 
@@ -354,7 +420,7 @@ async function main(): Promise<void> {
     healthBar.style.width = `${(player.health / player.maxHealth) * 100}%`;
     healthBar.style.background = player.health < 30 ? '#e53935' : '#66bb6a';
     const w = player.weapon, a = player.ammo[player.weaponIndex];
-    const text = w.model ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
+    const text = w.model && !w.melee ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
     if (weaponBox.textContent !== text) weaponBox.textContent = text;
     cross.hidden = driving !== null || !player.armed || !player.alive;
     weaponBox.hidden = driving !== null;
@@ -383,13 +449,15 @@ async function main(): Promise<void> {
     map.update(dt, { pos: { x: pos.x, z: pos.z }, heading: driving ? driving.yaw : player.yaw, camYaw: cam.yaw, blips });
   });
   // paused while the big map or a mini-game is open
-  engine.runRenderLoop(() => { if (!mapOpen && !miniGameOpen()) scene.render(); });
+  engine.runRenderLoop(() => { if (!mapOpen && !miniGameOpen() && !menus.paused) scene.render(); });
+  if (menus.firstStart) menus.openCharsel(); // first time: pick a character
 
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; });
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, get driving() { return driving; } };
+  (window as any).__weapons = WEAPONS;
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, get driving() { return driving; } };
 }
 
 main().catch((e) => {

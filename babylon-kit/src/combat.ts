@@ -4,7 +4,7 @@ import {
   Scene, Vector3, Color3, Color4, MeshBuilder, Mesh, StandardMaterial, ParticleSystem, DynamicTexture,
   PointLight, PhysicsRaycastResult, PhysicsEngineV2, PhysicsMotionType,
 } from '@babylonjs/core';
-import { COMBAT, NOT_CHARS } from './config';
+import { COMBAT, NOT_CHARS, SETTINGS } from './config';
 import type { Actor, HitKind } from './character';
 
 export interface Damageable extends Actor {
@@ -62,7 +62,7 @@ export function castShot(o: Vector3, d: Vector3, range: number, ignore: Actor | 
 }
 
 /** Fires one bullet. Returns what it hit. */
-export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, range: number, damage: number, shooter: Actor | null, rifle: boolean): ShotResult {
+export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, range: number, damage: number, shooter: Actor | null, rifle: boolean, flame = false): ShotResult {
   const d = target.subtract(muzzle).normalize();
   d.x += (Math.random() - 0.5) * spread * 2;
   d.y += (Math.random() - 0.5) * spread * 2;
@@ -70,12 +70,13 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   d.normalize();
   const res = castShot(muzzle, d, range, shooter);
   effects.muzzle(muzzle);
-  effects.tracer(muzzle, res.point);
-  sfx.shot(rifle);
+  if (flame) effects.burst(Vector3.Lerp(muzzle, res.point, Math.random()), 'spark'); // a jet of fire, no bullet trail
+  else effects.tracer(muzzle, res.point);
+  if (!flame || Math.random() < 0.3) sfx.shot(rifle);
   noise(muzzle, shooter);
   if (res.actor) {
     res.actor.addWound(res.point);
-    res.actor.hit(damage, d, 'bullet', shooter, res.point);
+    res.actor.hit(damage * res.actor.hitZoneFactor(res.point), d, 'bullet', shooter, res.point); // headshot kills
     effects.burst(res.point, 'blood');
   } else if (res.dist < range) {
     effects.burst(res.point, 'spark');
@@ -234,7 +235,11 @@ function noiseBuffer(a: AudioContext, dur: number): AudioBuffer {
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
   return b;
 }
+/** Sound on / off (pause menu). */
+export const audioState = { muted: SETTINGS.get('sound', 'on') === 'off' };
+
 function play(dur: number, freq: number, gain: number, type: BiquadFilterType = 'lowpass'): void {
+  if (audioState.muted) return;
   const a = audio();
   if (!a) return;
   const src = a.createBufferSource();

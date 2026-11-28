@@ -1,6 +1,22 @@
 // Every tuning value of the kit lives here.
 
-export const QUALITY = (new URLSearchParams(location.search).get('quality') ?? 'high') as 'low' | 'high';
+/** Player settings kept in the browser (pause menu). */
+export const SETTINGS = {
+  get(key: string, def: string): string { try { return localStorage.getItem('kit-' + key) ?? def; } catch { return def; } },
+  set(key: string, v: string): void { try { localStorage.setItem('kit-' + key, v); } catch { /* private mode */ } },
+};
+
+// ?quality=low in the address wins, else the pause-menu choice
+export const QUALITY = (new URLSearchParams(location.search).get('quality') ?? SETTINGS.get('quality', 'high')) as 'low' | 'high';
+
+/** Characters the player can pick (pause menu / first start). */
+export const CHARACTERS = [
+  { name: 'Adam', url: 'models/characters/adam.glb' },
+  { name: 'James', url: 'models/characters/james.glb' },
+  { name: 'Léa', url: 'models/characters/pnj_femme.glb' },
+  { name: 'Agent', url: 'models/characters/pnj_agent.glb' },
+  { name: 'Soldat', url: 'models/characters/pnj_soldat.glb' },
+];
 
 export const PHYSICS = {
   gravity: -9.81,
@@ -98,14 +114,14 @@ export const CARS: Record<string, CarType> = {
   bicycle: {
     name: 'Vélo', model: 'models/vehicles/bicycle.glb', bike: true, mergeParts: true,
     size: [0.5, 1.05, 1.75], wheelRadius: 0.356, wheelX: 0.12, wheelZ: 0.52, wheelY: 0.356,
-    seat: [0, 0.38, -0.22], roof: 9, mass: 95, engineForce: 700, topSpeedKmh: 32, grip: 1.3, noNitro: true,
+    seat: [0, 0.38, -0.22], roof: 9, mass: 95, engineForce: 1450, topSpeedKmh: 60, grip: 1.35, noNitro: true,
     // pedals: offsets from the crank axle (the "crank" node of the model turns with the rear wheel)
     ride: { saddle: [0, 1.04, -0.32], grips: [0.19, 0.94, 0.53], pedals: [[-0.105, 0.067, 0.171], [0.105, -0.058, -0.164]], lean: 0.6 },
   },
   scooter: {
     name: 'Trottinette', model: 'models/vehicles/scooter.glb', bike: true, rider: 'standing',
     size: [0.45, 1.14, 1.12], wheelRadius: 0.11, wheelX: 0.1, wheelZ: 0.42, wheelY: 0.11,
-    seat: [0, 0.14, 0.02], roof: 9, mass: 90, engineForce: 600, topSpeedKmh: 25, grip: 1.2, noNitro: true,
+    seat: [0, 0.14, 0.02], roof: 9, mass: 90, engineForce: 1300, topSpeedKmh: 50, grip: 1.25, noNitro: true,
     ride: { grips: [0.2, 1.08, 0.4], lean: 0.12 },
   },
   volvo: {
@@ -146,6 +162,15 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['bicycle', 27, 7.6, Math.PI / 2],
   ['scooter', 8.4, -42, Math.PI],
   ['scooter', -12, -158, 0], // by the stadium
+  // the showroom: one of each, facing the street
+  ['kia', 49.8, 16.3, Math.PI],
+  ['nsx', 53.6, 16.3, Math.PI],
+  ['ferrari', 57.4, 16.3, Math.PI],
+  ['concept', 61.3, 16.3, Math.PI],
+  ['volvo', 65.2, 16.3, Math.PI],
+  ['h2r', 68.4, 16.3, Math.PI],
+  ['bicycle', 70.6, 16.3, Math.PI],
+  ['scooter', 72.6, 16.3, Math.PI],
 ];
 
 // ---------------------------------------------------------------- sea, helicopter, boat
@@ -162,10 +187,39 @@ export const HELI = {
   spawn: [44, -48, -Math.PI / 2] as [number, number, number],
 };
 
-export const BOAT = {
-  name: 'Vedette', length: 6.6, beam: 2.4, mass: 1100, thrust: 6000, topSpeedKmh: 70,
-  spawn: [134, -17.4, Math.PI / 2] as [number, number, number], // along the pier
+export interface BoatType {
+  name: string;
+  model?: string; // glb (normalized: front +Z, bottom at y = 0); none = the speedboat built in code
+  flip?: boolean; // the model faces -Z
+  length: number; beam: number; height: number;
+  draft: number; // how deep the hull sits in the water (m)
+  mass: number; thrust: number; topSpeedKmh: number;
+  seat: [number, number, number]; // where the driver sits (x, z; y is found on the model's seat)
+  handlebar?: boolean; // jet-ski: hands on the bars, leaning forward
+}
+export const BOATS: Record<string, BoatType> = {
+  vedette: { name: 'Vedette', length: 6.6, beam: 2.4, height: 1.2, draft: 0, mass: 1100, thrust: 6000, topSpeedKmh: 70, seat: [-0.35, 0.3, -0.75] },
+  speedboat1: { name: 'Hors-bord', model: 'models/boats/speedboat1.glb', length: 6.2, beam: 2.0, height: 1.0, draft: 0.35, mass: 900, thrust: 7000, topSpeedKmh: 85, seat: [0.3, 0.25, -0.6] },
+  speedboat2: { name: 'Hors-bord sport', model: 'models/boats/speedboat2.glb', length: 5.6, beam: 1.5, height: 1.03, draft: 0.35, mass: 700, thrust: 6500, topSpeedKmh: 95, seat: [0, 0.25, -0.5] },
+  jetski_kawa: { name: 'Jet-ski Kawasaki', model: 'models/boats/jetski_kawa.glb', length: 3.3, beam: 1.3, height: 1.2, draft: 0.3, mass: 380, thrust: 4200, topSpeedKmh: 95, seat: [0, 0.18, -0.35], handlebar: true },
+  jetski_rwb: { name: 'Jet-ski', model: 'models/boats/jetski_rwb.glb', length: 3.2, beam: 1.2, height: 1.15, draft: 0.3, mass: 360, thrust: 4000, topSpeedKmh: 90, seat: [0, 0.18, -0.3], handlebar: true },
+  jetski_red: { name: 'Jet-ski rouge', model: 'models/boats/jetski_red.glb', length: 3.3, beam: 1.2, height: 1.1, draft: 0.3, mass: 370, thrust: 4100, topSpeedKmh: 92, seat: [0, 0.15, -0.35], handlebar: true },
+  cruiser: { name: 'Offshore', model: 'models/boats/cruiser.glb', length: 7.5, beam: 2.66, height: 1.75, draft: 0.45, mass: 2200, thrust: 9000, topSpeedKmh: 55, seat: [0, 0.6, -0.8] },
 };
+/** Boats at the marina: [type, x, z, heading]. */
+export const BOAT_SPAWNS: [string, number, number, number][] = [
+  // moored right against the pier (z -24 .. -20, x up to 152) so you can step on board
+  ['jetski_rwb', 126, -19.0, Math.PI / 2], // north side
+  ['vedette', 134, -18.4, Math.PI / 2],
+  ['speedboat1', 143, -18.7, Math.PI / 2],
+  ['jetski_kawa', 150, -19.0, Math.PI / 2],
+  ['cruiser', 127, -25.9, Math.PI / 2], // south side
+  ['speedboat2', 137, -25.4, Math.PI / 2],
+  ['speedboat1', 145, -25.6, Math.PI / 2],
+  ['jetski_red', 150.5, -25.0, Math.PI / 2],
+];
+/** Kept for older code: the first boat type. */
+export const BOAT = { ...BOATS.vedette, spawn: [134, -17.4, Math.PI / 2] as [number, number, number] };
 
 export const PLAYER_SPAWN: [number, number, number] = [11, 0.2, -23];
 
@@ -194,13 +248,38 @@ export interface WeaponDef {
   spread: number; // rad
   length: number; // real length of the model (m)
   twoHands: boolean;
+  melee?: boolean; // held in the hand, hits like a punch (katana)
+  pellets?: number; // shotgun: bullets per shot
+  zoom?: boolean; // sniper: the view zooms in while aiming
+  flame?: boolean; // flamethrower: short range, fire effect
+  flip?: boolean; // the model's muzzle / blade points to -Z: turned around
 }
 
 export const WEAPONS: WeaponDef[] = [
   { id: 'fists', name: 'Poings', model: null, damage: 0, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0, twoHands: false },
   { id: 'pistol', name: 'Pistolet', model: 'models/weapons/deagle.glb', damage: 34, fireRate: 4, auto: false, mag: 7, reserve: 63, range: 120, spread: 0.006, length: 0.27, twoHands: false },
   { id: 'rifle', name: "Fusil d'assaut", model: 'models/weapons/ak.glb', damage: 22, fireRate: 10, auto: true, mag: 30, reserve: 270, range: 200, spread: 0.014, length: 0.88, twoHands: true },
+  // more in the gun shop (armurerie)
+  { id: 'glock', name: 'Glock', model: 'models/weapons/glock.glb', damage: 26, fireRate: 6, auto: false, mag: 17, reserve: 102, range: 100, spread: 0.008, length: 0.19, twoHands: false, flip: true },
+  { id: 'aug', name: 'AUG', model: 'models/weapons/aug.glb', damage: 24, fireRate: 11, auto: true, mag: 30, reserve: 240, range: 220, spread: 0.01, length: 0.75, twoHands: true, flip: true },
+  { id: 'm16', name: 'M16', model: 'models/weapons/m16.glb', damage: 27, fireRate: 12, auto: true, mag: 30, reserve: 240, range: 240, spread: 0.009, length: 0.99, twoHands: true },
+  { id: 'minigun', name: 'Minigun', model: 'models/weapons/minigun.glb', damage: 18, fireRate: 25, auto: true, mag: 200, reserve: 800, range: 160, spread: 0.035, length: 1.1, twoHands: true, flip: true },
+  { id: 'rail', name: 'Railgun', model: 'models/weapons/rail.glb', damage: 250, fireRate: 0.8, auto: false, mag: 5, reserve: 25, range: 400, spread: 0, length: 1.15, twoHands: true },
+  { id: 'revolver', name: 'Revolver', model: 'models/weapons/revolver.glb', damage: 48, fireRate: 2.5, auto: false, mag: 6, reserve: 48, range: 130, spread: 0.005, length: 0.24, twoHands: false, flip: true },
+  { id: 'smg', name: 'Mitraillette', model: 'models/weapons/smg.glb', damage: 17, fireRate: 14, auto: true, mag: 32, reserve: 256, range: 90, spread: 0.02, length: 0.6, twoHands: true, flip: true },
+  { id: 'smg2', name: 'Mitraillette compacte', model: 'models/weapons/smg2.glb', damage: 15, fireRate: 16, auto: true, mag: 30, reserve: 240, range: 80, spread: 0.024, length: 0.55, twoHands: true, flip: true },
+  { id: 'carbine', name: 'Carabine', model: 'models/weapons/carbine.glb', damage: 30, fireRate: 7, auto: true, mag: 25, reserve: 200, range: 220, spread: 0.008, length: 0.9, twoHands: true, flip: true },
+  { id: 'shotgun', name: 'Fusil à pompe', model: 'models/weapons/shotgun.glb', damage: 14, fireRate: 1.2, auto: false, mag: 8, reserve: 48, range: 45, spread: 0.06, length: 1.0, twoHands: true, pellets: 8, flip: true },
+  { id: 'pump', name: 'Fusil à pompe lourd', model: 'models/weapons/pump.glb', damage: 18, fireRate: 0.9, auto: false, mag: 6, reserve: 36, range: 40, spread: 0.075, length: 1.0, twoHands: true, pellets: 9, flip: true },
+  { id: 'sniper', name: 'Sniper', model: 'models/weapons/sniper.glb', damage: 130, fireRate: 0.7, auto: false, mag: 5, reserve: 30, range: 500, spread: 0, length: 1.25, twoHands: true, zoom: true, flip: true },
+  { id: 'sniper2', name: 'Sniper lourd', model: 'models/weapons/sniper2.glb', damage: 200, fireRate: 0.5, auto: false, mag: 4, reserve: 20, range: 600, spread: 0, length: 1.2, twoHands: true, zoom: true, flip: true },
+  { id: 'flamethrower', name: 'Lance-flammes', model: 'models/weapons/flamethrower.glb', damage: 7, fireRate: 20, auto: true, mag: 100, reserve: 400, range: 14, spread: 0.09, length: 1.0, twoHands: true, flame: true, flip: true },
+  { id: 'bat', name: 'Batte', model: 'models/weapons/bat.glb', damage: 32, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.85, twoHands: false, melee: true, flip: true },
+  { id: 'knife', name: 'Couteau', model: 'models/weapons/knife.glb', damage: 40, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.3, twoHands: false, melee: true, flip: true },
+  { id: 'katana', name: 'Katana', model: 'models/weapons/katana.glb', damage: 55, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 1.0, twoHands: false, melee: true, flip: true },
 ];
+/** What the player owns at the start (the rest is in the gun shop). */
+export const STARTING_WEAPONS = ['fists', 'pistol', 'rifle'];
 
 // ---------------------------------------------------------------- NPCs
 // role: 'fighter' fights back with fists, 'shooter' shoots back with a pistol,

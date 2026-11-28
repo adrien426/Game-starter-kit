@@ -1,8 +1,8 @@
 // The player: movement relative to the camera, weapons (fists, pistol, rifle),
 // punch combo + kick, aiming over the shoulder, health and respawn.
 import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
-import { PLAYER, WEAPONS, COMBAT, PHYSICS } from './config';
-import { Actor, HitKind, loadCharacter } from './character';
+import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS, SETTINGS } from './config';
+import { Actor, Animator, HitKind, loadCharacter } from './character';
 import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
@@ -28,22 +28,65 @@ export class Player extends Actor {
   private spawn = new Vector3();
   private wish = new Vector3();
 
-  static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void): Promise<Player> {
+  private shadows: ShadowGenerator | null = null;
+  headshotFactor = 2; // the player survives a headshot (badly hurt)
+
+  static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void, url = PLAYER.model): Promise<Player> {
     onProgress('Chargement du personnage…');
-    const model = await loadCharacter(scene, shadows, PLAYER.model);
+    const model = await loadCharacter(scene, shadows, url);
     const p = new Player(scene, model, spawn, PLAYER.maxHealth);
+    p.shadows = shadows;
     p.spawn = spawn.clone();
     onProgress('Chargement des armes…');
     p.guns = await Promise.all(WEAPONS.map((w) => (w.model ? makeGun(scene, shadows, w) : Promise.resolve(null))));
     return p;
   }
 
+  /** Another character (pause menu): new body and animations, same capsule, weapons and health. */
+  async setModel(url: string, stillWanted: () => boolean = () => true): Promise<void> {
+    const m = await loadCharacter(this.model.body.getScene(), this.shadows, url);
+    if (!stillWanted()) { // another character was picked meanwhile (fast taps)
+      for (const g of Object.values(m.groups)) g.dispose();
+      m.body.dispose(false, false);
+      return;
+    }
+    const old = this.model; // the current one, after the wait
+    m.body.parent = old.body.parent;
+    m.body.position.copyFrom(old.body.position);
+    m.body.rotation.copyFrom(old.body.rotation);
+    for (const g of Object.values(old.groups)) g.dispose();
+    old.body.dispose(false, false); // materials are shared with other copies of the model
+    this.model = m;
+    this.anim = new Animator(m.groups);
+    this.anim.play('Idle');
+    this.wounds = [];
+    this.action = null;
+  }
+
   get weapon() { return WEAPONS[this.weaponIndex]; }
-  get armed() { return !!this.weapon.model; }
+  get armed() { return !!this.weapon.model && !this.weapon.melee; }
+  /** Weapons the player has (more are taken in the gun shop). */
+  owned = new Set<string>((() => { // kept from one game to the next
+    try { const l = JSON.parse(SETTINGS.get('weapons', '[]')); return Array.isArray(l) ? [...STARTING_WEAPONS, ...l.filter((id: string) => WEAPONS.some((w) => w.id === id))] : STARTING_WEAPONS; }
+    catch { return STARTING_WEAPONS; }
+  })());
+  get ownedIndexes(): number[] { return WEAPONS.map((w, i) => (this.owned.has(w.id) ? i : -1)).filter((i) => i >= 0); }
+
+  /** Gun shop: the weapon is added, loaded, and taken in hand. */
+  giveWeapon(id: string): void {
+    const i = WEAPONS.findIndex((w) => w.id === id);
+    if (i < 0) return;
+    this.owned.add(id);
+    SETTINGS.set('weapons', JSON.stringify([...this.owned]));
+    this.ammo[i] = { mag: WEAPONS[i].mag, reserve: WEAPONS[i].reserve };
+    this.selectWeapon(i);
+  }
   get position(): Vector3 { return this.model.body.getAbsolutePosition(); }
 
-  selectWeapon(i: number): void {
-    i = ((i % WEAPONS.length) + WEAPONS.length) % WEAPONS.length;
+  selectWeapon(i: number, dir = 1): void {
+    const n = WEAPONS.length;
+    i = ((i % n) + n) % n;
+    for (let k = 0; k < n && !this.owned.has(WEAPONS[i].id); k++) i = (i + dir + n) % n; // skip what we do not have
     if (i === this.weaponIndex) return;
     this.weaponIndex = i;
     this.reloadT = 0;
@@ -73,8 +116,8 @@ export class Player extends Actor {
     if (this.hurtT > PLAYER.regenDelay) this.health = Math.min(this.maxHealth, this.health + PLAYER.regenRate * dt);
 
     // ---- weapons
-    for (let i = 0; i < WEAPONS.length; i++) if (wasPressed('Digit' + (i + 1))) this.selectWeapon(i);
-    if (wasPressed('KeyX')) this.selectWeapon(this.weaponIndex + 1);
+    this.ownedIndexes.forEach((w, k) => { if (wasPressed('Digit' + (k + 1))) this.selectWeapon(w); });
+    // X: a tap = next weapon, held = weapon wheel (main.ts)
     if (wasPressed('KeyR')) this.reload();
     if (this.reloadT > 0) {
       this.reloadT -= dt;
@@ -124,8 +167,13 @@ export class Player extends Actor {
           this.shotQueued = 0;
           this.cooldown = 1 / w.fireRate;
           const gun = this.guns[this.weaponIndex]!;
-          const res = fireBullet(muzzleWorld(gun), this.aimPoint, w.spread, w.range, w.damage, this, w.twoHands);
-          if (res.actor) this.events.onHitTarget?.();
+          const muzzle = muzzleWorld(gun);
+          let hit = false;
+          for (let k = 0; k < (w.pellets ?? 1); k++) { // shotgun: a spray of pellets
+            const res = fireBullet(muzzle, this.aimPoint, w.spread, w.range, w.damage, this, w.twoHands, w.flame);
+            hit ||= !!res.actor;
+          }
+          if (hit) this.events.onHitTarget?.();
           this.combatT = 0;
         } else {
           this.shotQueued = 0;
@@ -147,7 +195,7 @@ export class Player extends Actor {
 
   private punch(camYaw: number): void {
     this.yaw = camYaw; // hits where the camera looks
-    const d = COMBAT.punchDamage;
+    const d = this.weapon.melee ? this.weapon.damage : COMBAT.punchDamage; // katana: much harder
     if (this.combatT > 0.9) this.combo = 0;
     if (this.combo === 0) this.startAction('LeadJab', { speed: 1.7, hits: [0.28], damage: d, dur: 0.55 });
     else if (this.combo === 1) this.startAction('JabCross', { speed: 1.7, hits: [0.45], damage: d * 1.2, dur: 0.75 });
@@ -173,6 +221,15 @@ export class Player extends Actor {
     if (hs < 6) return this.anim.play('Running', clamp(hs / 4.6, 0.7, 1.3));
     void amount;
     return this.anim.play('Sprint', clamp(hs / 7, 0.8, 1.3));
+  }
+
+  /** Crash in a vehicle: hurts the driver (hit() ignores him while driving). */
+  crashHurt(damage: number): void {
+    if (!this.alive) return;
+    this.health = Math.max(0, this.health - damage);
+    this.hurtT = 0;
+    this.events.onHurt?.();
+    sfx.hurt();
   }
 
   hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {
@@ -208,8 +265,9 @@ export class Player extends Actor {
   poseArms(): void {
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving || !this.alive) return;
-    if (!g.def.twoHands) this.pistolArms(this.aimPoint, this.aimW);
+    if (!g.def.twoHands && !g.def.melee) this.pistolArms(this.aimPoint, this.aimW);
     const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);
+    if (g.def.melee) pose.dir = this.forward.scale(0.6).add(new Vector3(0, 1, 0)).normalize(); // blade up
     placeGun(g, pose.grip, pose.dir);
   }
 

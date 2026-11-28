@@ -198,6 +198,22 @@ export class Actor {
   get feet(): Vector3 { this.model.body.computeWorldMatrix(true); return this.model.body.getAbsolutePosition(); } // fresh after a teleport
   get forward(): Vector3 { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
+  /** Damage factor of a bullet in the head (the player survives one, NPCs do not). */
+  headshotFactor = 5;
+
+  /** Where a bullet hit: x headshotFactor in the head or neck, 0.6 in an arm or a leg, 1 in the body. */
+  hitZoneFactor(p: Vector3): number {
+    let best = '', bd = Infinity;
+    for (const [a, b, r] of WOUND_BONES) {
+      const pa = this.bonePos(a), pb = this.bonePos(b), ab = pb.subtract(pa);
+      const t = Math.max(0, Math.min(1, Vector3.Dot(p.subtract(pa), ab) / Math.max(1e-6, ab.lengthSquared())));
+      const d = Vector3.Distance(p, pa.add(ab.scale(t))) / r; // relative to the thickness of the part
+      if (d < bd) { bd = d; best = a; }
+    }
+    if (best === 'Head' || best === 'Neck') return this.headshotFactor;
+    return /Arm|Leg/.test(best) ? 0.6 : 1;
+  }
+
   /** Damage taken (overridden by the player and the NPCs). */
   hit(_damage: number, _dir: Vector3, _kind: HitKind, _from: Actor | null, _point?: Vector3): void {}
 
