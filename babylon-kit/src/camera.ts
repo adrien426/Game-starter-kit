@@ -10,6 +10,7 @@ export class FollowCam {
   pitch = 0.22;
   boost = 0; // nitro: 0..1, widens the view (speed feeling)
   shake = 0; // crash: 0..1, shakes the view for a moment
+  scope = 0; // sniper scope: 0..1
   viewYawOffset = 0; // turns only the view around the target (tests, photo mode)
   private dist = CAMERA.distance;
   private zoom = 1;
@@ -31,7 +32,7 @@ export class FollowCam {
    * @param car when driving: its heading, speed and body (ignored by the wall ray)
    */
   update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody; dist?: number }, aim = 0): void {
-    this.cam.fov = 1.0 + this.boost * 0.18;
+    this.cam.fov = (1.0 + this.boost * 0.18) * (1 - this.scope * 0.7);
     const l = consumeLook();
     const touch = matchMedia('(pointer: coarse)').matches;
     const s = touch ? CAMERA.touchSensitivity / 2.4 : CAMERA.sensitivity;

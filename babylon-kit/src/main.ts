@@ -9,9 +9,9 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry, shopItems } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -210,6 +210,7 @@ async function main(): Promise<void> {
 
   // pause menu, character choice, weapon wheel (on foot only for the last two)
   const menus = new Menus(player, cam.cam, () => !driving && player.alive);
+  menus.onShopTake = (name, had) => map?.showToast(had ? `${name} : munitions pleines` : `${name} ajouté !`);
 
   // football: the yellow square by the stadium opens the real Fc27 game
   let entryArmed = true; // must step out of the square before it can start again
@@ -230,15 +231,10 @@ async function main(): Promise<void> {
     } else entryArmed = true;
     // dead in a crash: thrown out of the vehicle
     if (driving && !player.alive) bailOut();
-    // gun shop: standing on a pad in front of a weapon
-    const item = !driving ? shopItems.find((s) => Math.hypot(s.pad.x - player.position.x, s.pad.z - player.position.z) < 0.75) : undefined;
-    shopItem = item?.name ?? '';
-    if (item && wasPressed('KeyF')) {
-      const had = player.owned.has(item.id);
-      player.giveWeapon(item.id);
-      map?.showToast(had ? `${item.name} : munitions pleines` : `${item.name} ajouté !`);
-      clearPressed();
-    }
+    // gun shop: the pad by the counter opens the weapon choice
+    const atCounter = !driving && Math.hypot(gunShopCounter.x - player.position.x, gunShopCounter.z - player.position.z) < 1.0;
+    shopItem = atCounter ? 'Armurerie' : '';
+    if (atCounter && wasPressed('KeyF')) { clearPressed(); menus.openWheel(true); }
     if (wasPressed('KeyF')) {
       if (driving) {
         bailOut(); // always possible, even moving (jumping out of a fast vehicle hurts)
@@ -274,7 +270,7 @@ async function main(): Promise<void> {
     hint = driving
       ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
-      : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
+      : shopItem ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
     nearVehicle = !!near;
   });
@@ -312,7 +308,7 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const el = driving ? 'Sortir' : shopItem ? 'Prendre' : 'Monter';
+    const el = driving ? 'Sortir' : shopItem ? 'Armes' : 'Monter';
     if (enterBtn.textContent !== el) enterBtn.textContent = el;
     document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 
@@ -325,6 +321,7 @@ async function main(): Promise<void> {
       nitroBox.classList.toggle('on', car.boosting);
     }
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
+    cam.scope += ((!driving && player.weapon.zoom && player.aimW > 0.6 ? 1 : 0) - cam.scope) * Math.min(1, dt * 6); // sniper scope
     document.body.classList.toggle('in-heli', driving?.kind === 'heli');
     document.body.classList.toggle('in-boat', driving?.kind === 'boat');
     document.body.classList.toggle('no-nitro', driving instanceof Car && !!driving.def.noNitro); // bicycle, scooter: no use for that button
@@ -442,7 +439,8 @@ async function main(): Promise<void> {
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, items: shopItems, get driving() { return driving; } };
+  (window as any).__weapons = WEAPONS;
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, get driving() { return driving; } };
 }
 
 main().catch((e) => {

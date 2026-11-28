@@ -163,8 +163,13 @@ export class Player extends Actor {
           this.shotQueued = 0;
           this.cooldown = 1 / w.fireRate;
           const gun = this.guns[this.weaponIndex]!;
-          const res = fireBullet(muzzleWorld(gun), this.aimPoint, w.spread, w.range, w.damage, this, w.twoHands);
-          if (res.actor) this.events.onHitTarget?.();
+          const muzzle = muzzleWorld(gun);
+          let hit = false;
+          for (let k = 0; k < (w.pellets ?? 1); k++) { // shotgun: a spray of pellets
+            const res = fireBullet(muzzle, this.aimPoint, w.spread, w.range, w.damage, this, w.twoHands, w.flame);
+            hit ||= !!res.actor;
+          }
+          if (hit) this.events.onHitTarget?.();
           this.combatT = 0;
         } else {
           this.shotQueued = 0;

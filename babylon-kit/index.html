@@ -53,8 +53,15 @@
   </section>
 
   <section id="wheel" hidden>
-    <div id="wheel-ring"><div id="w-label"></div></div>
-    <p class="w-tip">Glisse sur une arme et relâche (ou clique dessus)</p>
+    <div class="w-box">
+      <div class="w-head"><b id="w-title">Tes armes</b><button id="w-close" aria-label="Fermer">✕</button></div>
+      <div class="w-body">
+        <button id="w-prev" class="w-nav" aria-label="Précédent">◀</button>
+        <div id="w-grid"></div>
+        <button id="w-next" class="w-nav" aria-label="Suivant">▶</button>
+      </div>
+      <p class="w-tip">Glisse vers la gauche pour voir les autres</p>
+    </div>
   </section>
 
   <section id="minigame" hidden>
@@ -87,7 +94,7 @@
       <dt>Clic droit</dt><dd>Viser</dd>
       <dt>C</dt><dd>Coup de pied</dd>
       <dt>1 2 3 / X</dt><dd>Poings, pistolet, fusil / arme suivante</dd>
-      <dt>Tab (garder) / « Arme » (garder)</dt><dd>Roue des armes : le jeu s'arrête, choisis ton arme</dd>
+      <dt>Tab / « Arme » (garder)</dt><dd>Tes armes en grille (photos) : le jeu s'arrête, touche celle que tu veux, glisse pour voir les autres</dd>
       <dt>Échap / P / ❚❚</dt><dd>Menu pause : personnage, qualité, son, caméra</dd>
       <dt>R</dt><dd>Recharger · remettre la voiture sur ses roues</dd>
       <dt>Stade (⚽ sur la carte)</dt><dd>Entre dans le carré jaune : un match de foot commence (tu es les Rouges). Pause ⏸ puis « Retour à la ville » pour revenir</dd>

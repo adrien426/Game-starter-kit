@@ -13,10 +13,11 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Dégâts selon la zone (tête), sortir d'un véhicule en marche, chocs qui blessent
 - [x] **Showroom auto** (à l'est de la maison) : un exemplaire de chaque véhicule, on monte dans celui qu'on veut
 - [x] **Armurerie** (route de la mer) : 8 armes exposées (Glock, AUG, M16, Minigun, Railgun, Katana…), on les prend sur le tapis jaune
-- [x] Port : 5 bateaux (dont 3 modèles du Drive)
+- [x] Port : 8 bateaux dont 3 jet-skis (modèles du Drive, les .usdz sont maintenant convertis)
+- [x] Armes en grille avec photos (3 par ligne, 2 lignes, on glisse) ; 20 armes : fusils à pompe, snipers (zoom), mitraillettes, lance-flammes, batte, couteau, katana…
 
 ## Ensuite
-- [ ] Plus d'armes et de véhicules (les fichiers .usdz du Drive : jet-skis, bateau Riva, motos, vélos… à convertir)
+- [ ] Encore plus de modèles du Drive : motos et vélos .usdz (BMX, VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
 - [ ] Piscine pour nager

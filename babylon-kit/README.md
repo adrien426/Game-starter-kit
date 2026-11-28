@@ -50,7 +50,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | Stade (⚽ sur la carte) | entrer dans le carré jaune lance directement un match de Fc27 (copie dans public/fc27, sans menus ni multijoueur ; « Retour à la ville » à la fin ou dans la pause) (bouton « Retour à la ville ») |
 | Showroom (🚗) / Armurerie (🔫) | choisir un véhicule / prendre une arme sur le tapis jaune (F ou « Prendre ») |
 | Garage (G sur la carte) | s'y arrêter répare la voiture (bosses, fumée) |
-| Tab (garder) / « Arme » (garder) | roue des armes |
+| Tab / « Arme » (garder) | tes armes en grille (photos), on glisse pour voir les autres |
 | Échap / P / ❚❚ | menu pause : personnage, qualité, son, caméra |
 | M / toucher la mini-carte | grande carte : toucher pour poser un repère, le GPS trace la route |
 
@@ -82,7 +82,8 @@ src/heli.ts      hélicoptère (vol arcade sur un corps Havok)
 src/boat.ts      vedette construite en code, flottaison
 src/camera.ts    caméra 3e personne qui ne traverse pas les murs
 src/input.ts     clavier, souris, tactile
-src/menus.ts     menu pause (réglages enregistrés), choix du personnage, roue des armes
+src/menus.ts     menu pause (réglages enregistrés), choix du personnage, grille des armes (et armurerie)
+tools/thumbs.html  photos des armes pour la grille : npm run dev, ouvrir /tools/thumbs.html, window.thumbs()
 src/minigame.ts  mini-jeux plein écran par-dessus la ville (Fc27 au stade), ville en pause
 src/minimap.ts   mini-carte, grande carte (doigt / souris), repère, GPS (plus court chemin sur MAP.lanes)
 public/          modèles .glb, textures, environnement, décodeur meshopt (tout est local)

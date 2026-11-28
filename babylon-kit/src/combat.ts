@@ -62,7 +62,7 @@ export function castShot(o: Vector3, d: Vector3, range: number, ignore: Actor | 
 }
 
 /** Fires one bullet. Returns what it hit. */
-export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, range: number, damage: number, shooter: Actor | null, rifle: boolean): ShotResult {
+export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, range: number, damage: number, shooter: Actor | null, rifle: boolean, flame = false): ShotResult {
   const d = target.subtract(muzzle).normalize();
   d.x += (Math.random() - 0.5) * spread * 2;
   d.y += (Math.random() - 0.5) * spread * 2;
@@ -70,8 +70,9 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   d.normalize();
   const res = castShot(muzzle, d, range, shooter);
   effects.muzzle(muzzle);
-  effects.tracer(muzzle, res.point);
-  sfx.shot(rifle);
+  if (flame) effects.burst(Vector3.Lerp(muzzle, res.point, Math.random()), 'spark'); // a jet of fire, no bullet trail
+  else effects.tracer(muzzle, res.point);
+  if (!flame || Math.random() < 0.3) sfx.shot(rifle);
   noise(muzzle, shooter);
   if (res.actor) {
     res.actor.addWound(res.point);

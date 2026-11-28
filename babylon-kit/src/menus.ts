@@ -1,7 +1,7 @@
 // Menus that work with the mouse, the keyboard and the fingers:
 // - pause menu (Esc / P / the pause button): resume, character, settings, controls;
 // - character choice (first start and from the pause menu): the character turns on the spot;
-// - weapon wheel (hold Tab, or hold the "Arme" button): the game stops, pick a weapon.
+// - weapon grid (Tab, or hold the "Arme" button): the game stops, tap a weapon (also the gun shop).
 import { Vector3, UniversalCamera } from '@babylonjs/core';
 import { CHARACTERS, WEAPONS, SETTINGS, CAMERA, QUALITY } from './config';
 import { audioState } from './combat';
@@ -20,7 +20,6 @@ export class Menus {
 
   private charIndex = Math.max(0, Math.min(CHARACTERS.length - 1, Number(SETTINGS.get('character', '0')) || 0));
   private loadToken = 0;
-  private hovered = -1;
   private xHeld = 0;
   private spin = 0;
 
@@ -48,7 +47,7 @@ export class Menus {
       if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !this.charselOpen && !this.wheelOpen && $('bigmap').hidden && $('minigame').hidden) {
         this.pauseOpen ? this.closePause() : this.openPause();
       }
-      if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat && !this.paused && !this.charselOpen && this.canDrive()) this.openWheel(); }
+      if (e.code === 'Tab') { e.preventDefault(); if (e.repeat || this.charselOpen) return; if (this.wheelOpen) this.closeWheel(); else if (!this.paused && this.canDrive()) this.openWheel(); }
     });
 
     // character choice
@@ -57,25 +56,22 @@ export class Menus {
     $('cs-ok').addEventListener('click', () => this.closeCharsel());
     $('cs-name').textContent = CHARACTERS[this.charIndex].name;
 
-    // weapon wheel: one slice per weapon, around a circle
-    const ring = $('wheel-ring');
+    // weapon grid: a card (picture, name, ammo) per weapon, 3 per row, 2 rows, swipe sideways for more
+    const grid = $('w-grid');
     WEAPONS.forEach((w, i) => {
       const b = document.createElement('button');
-      b.className = 'w-item';
+      b.className = 'w-card';
       b.dataset.w = String(i);
-      b.innerHTML = `<span class="w-icon">${w.melee ? '🗡' : w.model ? (w.twoHands ? '︻╦╤─' : '▄︻') : '✊'}</span><b>${w.name}</b><small></small>`;
-      b.addEventListener('click', () => { this.hovered = i; this.closeWheel(true); });
-      ring.appendChild(b);
+      b.innerHTML = (w.model ? `<img src="ui/weapons/${w.id}.webp" alt="" draggable="false">` : '<span class="w-fist">✊</span>') + `<b>${w.name}</b><small></small>`;
+      b.addEventListener('click', () => this.pick(i));
+      grid.appendChild(b);
     });
-    addEventListener('pointermove', (e) => {
-      if (!this.wheelOpen) return;
-      const el = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>('.w-item');
-      this.hover(el ? Number(el.dataset.w) : -1);
-    });
-    // releasing the finger (held "Arme" button) or Tab picks the weapon under the pointer
-    addEventListener('pointerup', (e) => { if (this.wheelOpen && e.pointerType !== 'mouse') this.closeWheel(true); });
-    addEventListener('keyup', (e) => { if (this.wheelOpen && e.code === 'Tab') this.closeWheel(true); });
-    $('wheel').addEventListener('click', (e) => { if (e.target === $('wheel')) this.closeWheel(false); });
+    $('w-close').addEventListener('click', () => this.closeWheel());
+    // a tap on the dark background closes it (not the finger that opened it, lifted just after)
+    $('wheel').addEventListener('click', (e) => { if (e.target === $('wheel') && performance.now() - this.openedAt > 600) this.closeWheel(); });
+    $('w-prev').addEventListener('click', () => grid.scrollBy({ left: -grid.clientWidth, behavior: 'smooth' }));
+    $('w-next').addEventListener('click', () => grid.scrollBy({ left: grid.clientWidth, behavior: 'smooth' }));
+    addEventListener('keyup', (e) => { if (e.code === 'Escape' && this.wheelOpen) this.closeWheel(); });
   }
 
   get characterUrl(): string { return CHARACTERS[this.charIndex].url; }
@@ -165,38 +161,53 @@ export class Menus {
     }
   }
 
-  private openWheel(): void {
+  /** shop = the gun shop counter: every weapon, a tap takes it (and fills its ammo). */
+  private shop = false;
+  private openedAt = 0;
+  onShopTake: (name: string, had: boolean) => void = () => {};
+
+  openWheel(shop = false): void {
     if (this.wheelOpen) return;
     this.wheelOpen = true;
+    this.openedAt = performance.now();
+    this.shop = shop;
     this.xHeld = 0;
     document.exitPointerLock?.();
-    // only the weapons we have, spread around the circle
-    const owned = this.player.ownedIndexes;
-    const r = owned.length > 6 ? 38 : 34;
-    document.querySelectorAll<HTMLElement>('.w-item').forEach((el) => {
-      const i = Number(el.dataset.w), w = WEAPONS[i], a = this.player.ammo[i];
-      const k = owned.indexOf(i);
-      el.hidden = k < 0;
-      if (k < 0) return;
-      const ang = -Math.PI / 2 + (k / owned.length) * Math.PI * 2;
-      el.style.left = `${50 + Math.cos(ang) * r}%`;
-      el.style.top = `${50 + Math.sin(ang) * r}%`;
-      el.classList.toggle('small', owned.length > 6);
-      el.querySelector('small')!.textContent = w.model && !w.melee ? `${a.mag} / ${a.reserve}` : '';
-    });
-    this.hover(this.player.weaponIndex);
+    $('w-title').textContent = shop ? 'Armurerie : touche une arme pour la prendre' : 'Tes armes';
+    this.refreshCards();
     $('wheel').hidden = false;
+    $('w-grid').scrollLeft = 0;
   }
 
-  private hover(i: number): void {
-    this.hovered = i;
-    document.querySelectorAll<HTMLElement>('.w-item').forEach((el) => el.classList.toggle('on', Number(el.dataset.w) === i));
-    $('w-label').textContent = i >= 0 ? WEAPONS[i].name : '';
+  private refreshCards(): void {
+    const p = this.player;
+    document.querySelectorAll<HTMLElement>('.w-card').forEach((el) => {
+      const i = Number(el.dataset.w), w = WEAPONS[i], a = p.ammo[i];
+      const owned = p.owned.has(w.id);
+      el.hidden = this.shop ? !w.model : !owned; // the shop sells everything but the fists
+      el.classList.toggle('on', !this.shop && i === p.weaponIndex);
+      el.classList.toggle('owned', this.shop && owned);
+      el.querySelector('small')!.textContent = this.shop
+        ? (owned ? 'Recharger' : 'Prendre')
+        : w.model && !w.melee ? `${a.mag} / ${a.reserve}` : '';
+    });
   }
 
-  private closeWheel(pick: boolean): void {
+  private pick(i: number): void {
+    if (this.shop) {
+      const w = WEAPONS[i], had = this.player.owned.has(w.id);
+      this.player.giveWeapon(w.id);
+      this.onShopTake(w.name, had);
+      $('w-title').textContent = had ? `${w.name} : munitions pleines` : `${w.name} ajouté !`;
+      this.refreshCards();
+      return;
+    }
+    this.player.selectWeapon(i);
+    this.closeWheel();
+  }
+
+  private closeWheel(): void {
     if (!this.wheelOpen) return;
-    if (pick && this.hovered >= 0) this.player.selectWeapon(this.hovered);
     this.wheelOpen = false;
     $('wheel').hidden = true;
     clearPressed();

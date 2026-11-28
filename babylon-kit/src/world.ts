@@ -836,8 +836,8 @@ async function makeStadium(): Promise<void> {
 
 // ---------------------------------------------------------------- shops: car showroom, gun shop
 
-/** Weapons on display in the gun shop: stand on the pad in front to take one. */
-export const shopItems: { id: string; name: string; pad: Vector3 }[] = [];
+/** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
+export const gunShopCounter = new Vector3();
 
 function signTexture(text: string, bg: string, fg: string): DynamicTexture {
   const t = new DynamicTexture('sign-' + text, { width: 1024, height: 192 }, scene, true);
@@ -887,33 +887,36 @@ async function makeShops(): Promise<void> {
   MAP.icons.push({ x: 86, z: -21, label: '🔫', color: '#6d4c41', name: 'Armurerie' });
   // counter
   boxMinMax('counter', 79, 0, -18.4, 84, 1.0, -17.6, colorMat('counter', '#2a2420', 0.5));
-  // the weapon wall (all but the fists)
+  // the weapon wall (all but the fists), two rows, each with its name
   const board = colorMat('board', '#1f1b18', 0.8);
-  const padMat = colorMat('pad', '#ffb300', 0.5);
-  padMat.emissiveColor = new Color3(0.5, 0.33, 0);
   const shown = WEAPONS.filter((w) => w.model);
-  const step = (x1 - x0 - 3) / shown.length;
+  const perRow = Math.ceil(shown.length / 2);
+  const step = (x1 - x0 - 2) / perRow;
   for (const [k, w] of shown.entries()) {
-    const x = x0 + 2 + step * (k + 0.5);
-    boxMinMax('rack', x - step * 0.42, 0.9, -27.85, x + step * 0.42, 2.1, -27.7, board, { physics: false });
+    const row = k < perRow ? 0 : 1, col = row ? k - perRow : k;
+    const x = x0 + 1 + step * (col + 0.5), y = row ? 1.25 : 2.65;
+    boxMinMax('rack', x - step * 0.46, y - 0.5, -27.85, x + step * 0.46, y + 0.55, -27.7, board, { physics: false });
     const g = await makeGun(scene, shadows, w);
     g.holder.setEnabled(true);
-    placeGun(g, new Vector3(x - w.length * 0.25, 1.5, -27.35), new Vector3(1, 0, 0)); // shown from the side
-    // name tag under the weapon
-    const tag = MeshBuilder.CreatePlane('tag', { width: Math.min(step * 0.8, 1.8), height: 0.28 }, scene);
-    tag.position.set(x, 1.02, -27.68);
+    g.holder.scaling.scaleInPlace(Math.min(1, (step * 0.85) / w.length)); // long guns a bit smaller to fit
+    placeGun(g, new Vector3(x - Math.min(w.length, step * 0.85) * 0.2, y + 0.08, -27.4), new Vector3(1, 0, 0));
+    const tag = MeshBuilder.CreatePlane('tag', { width: step * 0.85, height: 0.22 }, scene);
+    tag.position.set(x, y - 0.36, -27.68);
     tag.rotation.y = Math.PI;
     const tm = new StandardMaterial('tagMat-' + w.id, scene);
     tm.emissiveTexture = signTexture(w.name.toUpperCase(), '#1f1b18', '#ffb300');
     tm.diffuseColor = Color3.Black(); tm.disableLighting = true;
     tag.material = tm;
     tag.isPickable = false;
-    const pad = MeshBuilder.CreateGround('shopPad', { width: 1.1, height: 1.1 }, scene);
-    pad.position.set(x, 0.07, -25.6);
-    pad.material = padMat;
-    pad.isPickable = false;
-    shopItems.push({ id: w.id, name: w.name, pad: pad.position.clone() });
   }
+  // the counter pad: stand on it to choose
+  const padMat = colorMat('pad', '#ffb300', 0.5);
+  padMat.emissiveColor = new Color3(0.55, 0.36, 0);
+  const pad = MeshBuilder.CreateGround('shopPad', { width: 1.6, height: 1.2 }, scene);
+  pad.position.set(81.5, 0.07, -16.6);
+  pad.material = padMat;
+  pad.isPickable = false;
+  gunShopCounter.copyFrom(pad.position);
 }
 
 // ---------------------------------------------------------------- build
