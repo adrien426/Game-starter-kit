@@ -2,7 +2,7 @@
 // sky, shadows, post-processing, game loop (fixed 60 Hz physics step).
 import '@babylonjs/loaders/glTF';
 import {
-  Engine, Scene, Vector3, Color3, Color4, HavokPlugin, DirectionalLight, HemisphericLight, CubeTexture,
+  Engine, Scene, Vector3, TransformNode, Color3, Color4, HavokPlugin, DirectionalLight, HemisphericLight, CubeTexture,
   CascadedShadowGenerator, ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration,
   MeshBuilder, MeshoptCompression, PhysicsEngineV2,
 } from '@babylonjs/core';
@@ -334,11 +334,11 @@ async function main(): Promise<void> {
   });
 
   /** Bicycle / scooter: hips on the saddle, leaning forward, hands on the grips, feet on the turning pedals. */
-  const ridePose = (car: Car) => {
-    const r = car.def.ride!;
-    const M = car.lean.computeWorldMatrix(true);
+  type RidePose = { saddle?: [number, number, number]; grips?: [number, number, number]; pedals?: [number, number, number][]; lean: number };
+  const ridePose = (seatParent: TransformNode, gltfSpace: boolean, r: RidePose, crank?: TransformNode) => {
+    const M = seatParent.computeWorldMatrix(true);
     const inv = M.clone().invert();
-    const toWorld = (p: number[]) => Vector3.TransformCoordinates(new Vector3(-p[0], p[1], p[2]), M); // glTF X is mirrored
+    const toWorld = (p: number[]) => Vector3.TransformCoordinates(new Vector3(gltfSpace ? -p[0] : p[0], p[1], p[2]), M); // glTF X is mirrored
     const right = Vector3.TransformNormal(Vector3.Right(), M).normalize();
     const fwd = Vector3.TransformNormal(new Vector3(0, 0, 1), M).normalize();
     const up = Vector3.Cross(fwd, right).normalize();
@@ -347,6 +347,7 @@ async function main(): Promise<void> {
       const want = toWorld(r.saddle).add(up.scale(0.1)).add(fwd.scale(0.03));
       body.position.addInPlace(Vector3.TransformNormal(want.subtract(player.bonePos('Hips')), inv));
     }
+    if (!r.grips) return; // a boat with a wheel: just seated
     // hands: the grip on each side of the bike
     const gL = toWorld(r.grips), gR = toWorld([-r.grips[0], r.grips[1], r.grips[2]]);
     const [lh, rh] = Vector3.Dot(gL.subtract(gR), right) < 0 ? [gL, gR] : [gR, gL];
@@ -363,8 +364,8 @@ async function main(): Promise<void> {
     player.ik2('LeftArm', 'LeftForeArm', 'LeftHand', lh, elbow.subtract(right.scale(0.8)));
     player.ik2('RightArm', 'RightForeArm', 'RightHand', rh, elbow.add(right.scale(0.8)));
     // feet: on the pedals, which turn with the crank
-    if (r.pedals && car.crank) {
-      const C = car.crank.computeWorldMatrix(true);
+    if (r.pedals && crank) {
+      const C = crank.computeWorldMatrix(true);
       const [p0, p1] = r.pedals.map((p) => Vector3.TransformCoordinates(new Vector3(p[0], p[1], p[2]), C).add(up.scale(0.06)));
       const [lf, rf] = Vector3.Dot(p0.subtract(p1), right) < 0 ? [p0, p1] : [p1, p0];
       const knee = fwd.add(up.scale(0.3));
@@ -390,7 +391,8 @@ async function main(): Promise<void> {
       const head = Vector3.TransformCoordinates(top, inv);
       headDrop = Math.min(0.6, Math.max(0, headDrop + head.y - (driving.roof - 0.07)));
       player.model.body.position.y = driving.seat().y - headDrop;
-      if (driving instanceof Car && driving.def.ride) ridePose(driving);
+      if (driving instanceof Car && driving.def.ride) ridePose(driving.lean, true, driving.def.ride, driving.crank);
+      else if (driving instanceof Boat) ridePose(driving.chassis, false, driving.ride);
     }
   });
 

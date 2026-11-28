@@ -5,6 +5,7 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, MeshBuilder, ShadowGenerator, PBRMaterial, Color3, Material,
   PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, PhysicsEngineV2, LoadAssetContainerAsync, AbstractMesh,
+  Ray, PBRMaterial as PBR,
 } from '@babylonjs/core';
 import { BOATS, BoatType, WATER, NOT_CHARS, PHYSICS } from './config';
 const BOAT = BOATS.vedette; // the speedboat built in code
@@ -104,6 +105,8 @@ export class Boat implements Vehicle {
   camDistance = 10;
   size: [number, number, number] = [BOAT.beam, 1.2, BOAT.length];
   def: BoatType = BOAT;
+  /** Top of the seat (chassis space): the hips go there. */
+  saddle = new Vector3(-0.35, 0.73, -0.75);
   speed = 0;
   steer = 0;
   chassis!: TransformNode;
@@ -131,10 +134,34 @@ export class Boat implements Vehicle {
       holder.position.y = -def.draft - 0.15;
       if (def.flip) holder.rotation.y = Math.PI;
       root.parent = holder;
-      root.getChildMeshes(false).forEach((m: AbstractMesh) => {
+      const meshes = root.getChildMeshes(false);
+      meshes.forEach((m: AbstractMesh) => {
         m.receiveShadows = true; m.isPickable = false; shadows?.addShadowCaster(m, false);
-        if (m.material) m.material.backFaceCulling = false;
+        m.hasVertexAlpha = false; // vertex colours with alpha made hulls see-through
+        const mat = m.material as PBR | null;
+        if (!mat) return;
+        mat.backFaceCulling = false;
+        // "blend" parts without real holes are drawn solid (else they look transparent); windows stay tinted glass
+        if (/glass|window|verre|vitre|windshield/i.test(mat.name)) { mat.alpha = Math.max(mat.alpha, 0.55); mat.needDepthPrePass = true; return; }
+        if (mat.alpha < 0.05) { // exported fully transparent: a windshield, shown as tinted glass
+          mat.alpha = 0.4; mat.transparencyMode = Material.MATERIAL_ALPHABLEND; mat.needDepthPrePass = true; return;
+        }
+        if (mat.transparencyMode === Material.MATERIAL_ALPHABLEND || mat.alpha < 1) {
+          mat.alpha = 1;
+          if (mat.albedoTexture) { mat.transparencyMode = Material.MATERIAL_ALPHATEST; mat.alphaCutOff = 0.1; }
+          else mat.transparencyMode = Material.MATERIAL_OPAQUE;
+        }
       });
+      // the seat height: straight down onto the model at the driver's place
+      chassis.computeWorldMatrix(true);
+      holder.computeWorldMatrix(true);
+      meshes.forEach((m) => m.computeWorldMatrix(true));
+      const M = chassis.getWorldMatrix();
+      const from = Vector3.TransformCoordinates(new Vector3(def.seat[0], def.height + 1, def.seat[2]), M);
+      const hit = scene.pickWithRay(new Ray(from, Vector3.TransformNormal(new Vector3(0, -1, 0), M), def.height + 3), (m) => meshes.includes(m));
+      // jet-ski: right on the seat; a boat: the ray finds the cockpit floor, the seat cushion is above it
+      const floorY = hit?.pickedPoint ? Vector3.TransformCoordinates(hit.pickedPoint, M.clone().invert()).y : def.seat[1];
+      b.saddle.set(def.seat[0], floorY + (def.handlebar ? 0 : 0.42), def.seat[2]);
     } else buildBoat(scene, chassis, shadows);
     const L = def.length, B = def.beam;
     const shapes = () => [
@@ -234,7 +261,17 @@ export class Boat implements Vehicle {
     scene.onAfterPhysicsObservable.addOnce(() => { this.body.disablePreStep = true; });
   }
 
-  seat(): Vector3 { const s = this.def.seat; return new Vector3(s[0], s[1], s[2]); }
+  /** Feet of the driver; the hips are then put on the saddle (main.ts ridePose). */
+  seat(): Vector3 { return new Vector3(this.saddle.x, this.saddle.y - 0.45, this.saddle.z); }
+  /** Riding pose: on the seat; on a jet-ski, hands on the handlebar. */
+  get ride() {
+    const s = this.saddle;
+    return {
+      saddle: [s.x, s.y, s.z] as [number, number, number],
+      grips: this.def.handlebar ? [0.3, s.y + 0.32, s.z + 0.72] as [number, number, number] : undefined,
+      lean: this.def.handlebar ? 0.35 : 0,
+    };
+  }
 
   exitPoint(): Vector3 {
     return Vector3.TransformCoordinates(new Vector3(this.def.beam / 2 + 0.8, 0.4, -0.5), this.chassis.getWorldMatrix());
