@@ -14,6 +14,8 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 ## Ensuite
 - [ ] **Showroom / grand garage** (demandé) : un endroit sur la carte où tous les véhicules sont exposés
       (voitures, motos, vélos, trottinettes) et où l'on choisit celui qu'on veut. Pourra aussi servir au choix du personnage.
+- [ ] **Armurerie** (demandé) : un magasin sur la carte où toutes les armes sont exposées comme dans une vraie boutique
+      (il y en a plein sur le Drive), et où l'on choisit / prend celles qu'on veut.
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
 - [ ] Piscine pour nager

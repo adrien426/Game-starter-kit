@@ -9,6 +9,7 @@ export class FollowCam {
   yaw = 0;
   pitch = 0.22;
   boost = 0; // nitro: 0..1, widens the view (speed feeling)
+  shake = 0; // crash: 0..1, shakes the view for a moment
   viewYawOffset = 0; // turns only the view around the target (tests, photo mode)
   private dist = CAMERA.distance;
   private zoom = 1;
@@ -70,6 +71,11 @@ export class FollowCam {
     this.dist = this.smoothDist;
     this.pos.copyFrom(this.target).addInPlace(dir.scale(this.dist));
     this.cam.position.copyFrom(this.pos);
+    if (this.shake > 0) {
+      const s = this.shake * this.shake * 0.35;
+      this.cam.position.addInPlace(new Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
+      this.shake = Math.max(0, this.shake - dt * 1.8);
+    }
     this.cam.setTarget(this.target);
   }
 

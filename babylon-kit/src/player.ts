@@ -29,6 +29,7 @@ export class Player extends Actor {
   private wish = new Vector3();
 
   private shadows: ShadowGenerator | null = null;
+  headshotFactor = 2; // the player survives a headshot (badly hurt)
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void, url = PLAYER.model): Promise<Player> {
     onProgress('Chargement du personnage…');
@@ -192,6 +193,15 @@ export class Player extends Actor {
     if (hs < 6) return this.anim.play('Running', clamp(hs / 4.6, 0.7, 1.3));
     void amount;
     return this.anim.play('Sprint', clamp(hs / 7, 0.8, 1.3));
+  }
+
+  /** Crash in a vehicle: hurts the driver (hit() ignores him while driving). */
+  crashHurt(damage: number): void {
+    if (!this.alive) return;
+    this.health = Math.max(0, this.health - damage);
+    this.hurtT = 0;
+    this.events.onHurt?.();
+    sfx.hurt();
   }
 
   hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {

@@ -358,7 +358,8 @@ export class Car implements Vehicle {
       let fLat = -Math.max(-1, Math.min(1, slip / S.peakSlip)) * maxF;
       // longitudinal
       let fLong = -vF * 20; // rolling resistance
-      if (!ctl) fLong = (-vF * mQ * 0.9) / dt; // parked
+      if (!ctl && Math.abs(speed) > 1.5) fLong = -vF * 60; // driver jumped out: it rolls on and slows down
+      else if (!ctl) fLong = (-vF * mQ * 0.9) / dt; // parked
       else if (handbrake) fLong = (-Math.sign(vF) * S.brakeForce) / 2;
       else if (forwardBrake) fLong = (-Math.sign(vF) * S.brakeForce * Math.abs(throttle)) / 4;
       else if (throttle !== 0) {
@@ -447,7 +448,11 @@ export class Car implements Vehicle {
   }
 
   /** dir: toward the obstacle (world), hard: speed lost in m/s. */
+  /** Called on every crash (the driver gets hurt, the camera shakes). */
+  onCrash: ((hard: number) => void) | null = null;
+
   impact(dir: Vector3, hard: number, mtx = this.chassis.computeWorldMatrix(true)): void {
+    this.onCrash?.(hard);
     this.damage = Math.min(1, this.damage + (hard - 3) * 0.022);
     // contact point on the car's box, on the side of the obstacle
     const [W, Hh, L] = this.def.size;

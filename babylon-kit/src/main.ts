@@ -129,6 +129,34 @@ async function main(): Promise<void> {
   let map: MapUI | null = null;
   let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
+  // crashes: the camera shakes, a real hit hurts the driver
+  for (const c of cars) {
+    if (!(c instanceof Car)) continue;
+    c.onCrash = (hard) => {
+      if (c !== driving) return;
+      cam.shake = Math.max(cam.shake, Math.min(1, hard / 18));
+      if (hard > 9) player.crashHurt((hard - 9) * (c.kind === 'bike' ? 6 : 4)); // on two wheels it hurts more
+    };
+  }
+
+  /** Leave the vehicle; when it moves, the player keeps its speed, rolls and gets hurt. */
+  const bailOut = () => {
+    if (!driving) return;
+    const v = driving.body.getLinearVelocity().clone();
+    const speed = Math.hypot(v.x, v.z);
+    player.exitCar(driving.exitPoint(), driving.yaw);
+    driving = null;
+    clearPressed();
+    if (!player.alive) { player.startAction('Dying', { hold: true, lockMove: true }); return; }
+    if (speed > 5) {
+      player.push(new Vector3(v.x, Math.max(0, v.y), v.z).scale(0.6));
+      player.startAction('RunToRolling', { speed: 1.4, dur: 1.0, lockMove: true });
+      if (speed > 9) player.crashHurt((speed - 9) * 2.5);
+    }
+  };
+
+  const touchUI = matchMedia('(pointer: coarse)').matches;
+  let nearVehicle = false;
   const nearestCar = () => {
     let best: Vehicle | null = null, bd = Infinity;
     for (const c of cars) {
@@ -154,7 +182,7 @@ async function main(): Promise<void> {
         const ahead = Math.abs(c.speed) * PHYSICS.step * 2;
         if (Math.abs(p.x) < c.size[0] / 2 + 0.15 && Math.abs(p.z) < c.size[2] / 2 + 0.15 + ahead) {
           breakLamp(l, v);
-          c.impact(v.normalizeToNew(), 3 + Math.abs(c.speed) * 0.3);
+          c.impact(v.normalizeToNew(), 4 + Math.abs(c.speed) * 0.5); // the lamp breaks, the car still gets a dent
           v.scaleInPlace(0.82); // the impact costs some speed
           c.body.setLinearVelocity(v);
           c.prevV.copyFrom(v);
@@ -199,13 +227,11 @@ async function main(): Promise<void> {
         openMiniGame(FOOTBALL.gameUrl, () => clearPressed());
       }
     } else entryArmed = true;
+    // dead in a crash: thrown out of the vehicle
+    if (driving && !player.alive) bailOut();
     if (wasPressed('KeyF')) {
       if (driving) {
-        if (Math.abs(driving.speed) < 4 || driving.kind === 'boat') {
-          player.exitCar(driving.exitPoint(), driving.yaw);
-          driving = null;
-          clearPressed();
-        }
+        bailOut(); // always possible, even moving (jumping out of a fast vehicle hurts)
       } else {
         const c = nearestCar();
         if (c) { driving = c; headDrop = 0; player.enterCar(c.seatParent, c.seat(), c.riderPose); cam.yaw = c.yaw; clearPressed(); }
@@ -234,15 +260,18 @@ async function main(): Promise<void> {
 
     // hint text
     const near = !driving && nearestCar();
+    const out = touchUI ? 'Sortir' : 'F : sortir';
     hint = driving
-      ? (driving.kind === 'heli' ? 'Espace ↑ · Maj ↓' + (Math.abs(driving.speed) < 4 ? ' · F : descendre' : '')
-        : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? 'F : descendre' : '')
-      : near ? `F : monter (${near.name})` : world.hint;
+      ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+        : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
+      : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
+    nearVehicle = !!near;
   });
 
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
   const fireBtn = document.querySelector('#touch [data-key="Mouse0"]') as HTMLElement;
+  const enterBtn = document.querySelector('#touch [data-key="KeyF"]') as HTMLElement;
   const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
@@ -272,6 +301,9 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
+    const el = driving ? 'Sortir' : 'Monter';
+    if (enterBtn.textContent !== el) enterBtn.textContent = el;
+    document.body.classList.toggle('no-vehicle', !driving && !nearVehicle);
 
     const car = driving instanceof Car ? driving : null;
     nitroBox.hidden = !car || !!car.def.noNitro;

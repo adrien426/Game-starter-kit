@@ -75,7 +75,7 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   noise(muzzle, shooter);
   if (res.actor) {
     res.actor.addWound(res.point);
-    res.actor.hit(damage, d, 'bullet', shooter, res.point);
+    res.actor.hit(damage * res.actor.hitZoneFactor(res.point), d, 'bullet', shooter, res.point); // headshot kills
     effects.burst(res.point, 'blood');
   } else if (res.dist < range) {
     effects.burst(res.point, 'spark');
