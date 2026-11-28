@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-BtW-sPw0.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C4W94Adw.css">
+  <script type="module" crossorigin src="./assets/index-DgVkrJjs.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DlSDa0xt.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -30,6 +30,10 @@
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div></div>
     <button id="btn-help" aria-label="Aide">?</button>
   </div>
+
+  <section id="minigame" hidden>
+    <iframe id="minigame-frame" title="Fc27" allow="autoplay; fullscreen; gamepad"></iframe>
+  </section>
 
   <section id="bigmap" hidden>
     <canvas id="bigmap-canvas"></canvas>
@@ -58,6 +62,7 @@
       <dt>C</dt><dd>Coup de pied</dd>
       <dt>1 2 3 / X</dt><dd>Poings, pistolet, fusil / arme suivante</dd>
       <dt>R</dt><dd>Recharger · remettre la voiture sur ses roues</dd>
+      <dt>Stade (⚽ sur la carte)</dt><dd>Entre dans le carré jaune : un match de foot commence (tu es les Rouges). Pause ⏸ puis « Retour à la ville » pour revenir</dd>
       <dt>Garage</dt><dd>Entre dans le garage (G sur la carte) et arrête-toi : la voiture est réparée</dd>
       <dt>F</dt><dd>Monter / descendre (voiture, moto, hélico, bateau)</dd>
       <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
