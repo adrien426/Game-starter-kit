@@ -129,6 +129,86 @@ export const CARS: Record<string, CarType> = {
     size: [1.8, 1.45, 4.5], wheelRadius: 0.353, wheelX: 0.85, wheelZ: 1.46, wheelY: 0.36,
     seat: [0.42, 0.18, -0.1], roof: 1.6, mass: 1500, engineForce: 9200, topSpeedKmh: 200, grip: 1.35,
   },
+  // ---- from the Drive: "Taxi / Police / Car" pack, low-poly pack, motorbikes (tools: carify / moto)
+  taxi: {
+    name: 'Taxi', model: 'models/vehicles/taxi.glb',
+    size: [1.85, 1.5, 5.0], wheelRadius: 0.329, wheelX: 0.762, wheelZ: 1.363, wheelY: 0.329,
+    seat: [0.39, 0.15, -0.15], roof: 1.48, mass: 1600, engineForce: 8500, topSpeedKmh: 180, grip: 1.3,
+  },
+  police: {
+    name: 'Police US', model: 'models/vehicles/police.glb', police: true,
+    size: [1.85, 1.5, 5.0], wheelRadius: 0.328, wheelX: 0.76, wheelZ: 1.359, wheelY: 0.328,
+    seat: [0.39, 0.15, -0.15], roof: 1.48, mass: 1700, engineForce: 11000, topSpeedKmh: 210, grip: 1.35,
+  },
+  oldcar: {
+    name: 'Berline', model: 'models/vehicles/oldcar.glb',
+    size: [1.85, 1.4, 5.0], wheelRadius: 0.329, wheelX: 0.762, wheelZ: 1.363, wheelY: 0.329,
+    seat: [0.39, 0.15, -0.15], roof: 1.4, mass: 1500, engineForce: 8000, topSpeedKmh: 180, grip: 1.3,
+  },
+  hatch: {
+    name: 'Compacte', model: 'models/vehicles/hatch.glb',
+    size: [1.75, 1.42, 3.95], wheelRadius: 0.349, wheelX: 0.679, wheelZ: 1.231, wheelY: 0.349,
+    seat: [0.36, 0.15, -0.1], roof: 1.38, mass: 1100, engineForce: 6500, topSpeedKmh: 165, grip: 1.3,
+  },
+  classic: {
+    name: 'Classique', model: 'models/vehicles/classic.glb',
+    size: [1.85, 1.45, 4.7], wheelRadius: 0.371, wheelX: 0.738, wheelZ: 1.306, wheelY: 0.371,
+    seat: [0.38, 0.15, -0.15], roof: 1.4, mass: 1500, engineForce: 8000, topSpeedKmh: 175, grip: 1.25,
+  },
+  muscle: {
+    name: 'Muscle car', model: 'models/vehicles/muscle.glb',
+    size: [1.95, 1.45, 4.75], wheelRadius: 0.401, wheelX: 0.788, wheelZ: 1.377, wheelY: 0.401,
+    seat: [0.38, 0.15, -0.25], roof: 1.38, mass: 1600, engineForce: 13000, topSpeedKmh: 240, grip: 1.4,
+  },
+  sport: {
+    name: 'Supercar', model: 'models/vehicles/sport.glb',
+    size: [1.95, 1.3, 4.55], wheelRadius: 0.376, wheelX: 0.84, wheelZ: 1.285, wheelY: 0.376,
+    seat: [0.38, 0.08, -0.2], roof: 1.25, mass: 1300, engineForce: 14000, topSpeedKmh: 280, grip: 1.55,
+  },
+  van: {
+    name: 'Camionnette', model: 'models/vehicles/van.glb',
+    size: [2.1, 1.85, 4.9], wheelRadius: 0.381, wheelX: 0.82, wheelZ: 1.654, wheelY: 0.381,
+    seat: [0.42, 0.3, 0.55], roof: 1.8, mass: 2000, engineForce: 8000, topSpeedKmh: 150, grip: 1.2,
+  },
+  pickup: {
+    name: 'Pick-up', model: 'models/vehicles/pickup.glb',
+    size: [2.2, 1.8, 5.6], wheelRadius: 0.402, wheelX: 0.903, wheelZ: 1.687, wheelY: 0.402,
+    seat: [0.45, 0.3, 0.2], roof: 1.75, mass: 2100, engineForce: 10500, topSpeedKmh: 175, grip: 1.3,
+  },
+  military: {
+    name: 'Blindé', model: 'models/vehicles/military.glb',
+    size: [3.0, 2.55, 6.2], wheelRadius: 0.54, wheelX: 1.148, wheelZ: 1.918, wheelY: 0.54,
+    seat: [0.6, 0.55, 0.6], roof: 2.4, mass: 5000, engineForce: 24000, topSpeedKmh: 130, grip: 1.3,
+  },
+  monster: {
+    name: 'Monster truck', model: 'models/vehicles/monster.glb',
+    size: [2.3, 2.6, 5.6], wheelRadius: 0.594, wheelX: 1.053, wheelZ: 1.677, wheelY: 0.594,
+    seat: [0.45, 1.0, 0.0], roof: 2.5, mass: 3000, engineForce: 19000, topSpeedKmh: 150, grip: 1.4,
+  },
+  sonic: {
+    name: 'Moto Sonic', model: 'models/vehicles/sonic.glb', bike: true,
+    size: [0.55, 1.0, 1.95], wheelRadius: 0.3, wheelX: 0.12, wheelZ: 0.682, wheelY: 0.3,
+    seat: [0, 0.45, -0.3], roof: 9, mass: 140, engineForce: 3200, topSpeedKmh: 130, grip: 1.5,
+    ride: { saddle: [0, 0.85, -0.4], grips: [0.26, 0.85, 0.36], lean: 0.3 },
+  },
+  jawa: {
+    name: 'Jawa', model: 'models/vehicles/jawa.glb', bike: true,
+    size: [0.7, 1.1, 2.05], wheelRadius: 0.325, wheelX: 0.12, wheelZ: 0.708, wheelY: 0.325,
+    seat: [0, 0.45, -0.25], roof: 9, mass: 160, engineForce: 3000, topSpeedKmh: 130, grip: 1.45,
+    ride: { saddle: [0, 0.83, -0.32], grips: [0.33, 1.05, 0.28], lean: 0.1 },
+  },
+  vespa: {
+    name: 'Vespa', model: 'models/vehicles/vespa.glb', bike: true,
+    size: [0.6, 1.03, 1.75], wheelRadius: 0.229, wheelX: 0.12, wheelZ: 0.621, wheelY: 0.229,
+    seat: [0, 0.4, -0.3], roof: 9, mass: 120, engineForce: 2300, topSpeedKmh: 95, grip: 1.35,
+    ride: { saddle: [0, 0.84, -0.38], grips: [0.29, 0.98, 0.32], lean: 0.05 },
+  },
+  spy: {
+    name: 'Hypersport', model: 'models/vehicles/spy.glb', bike: true,
+    size: [0.55, 1.08, 2.1], wheelRadius: 0.313, wheelX: 0.12, wheelZ: 0.752, wheelY: 0.32,
+    seat: [0, 0.45, -0.3], roof: 9, mass: 210, engineForce: 5000, topSpeedKmh: 260, grip: 1.6,
+    ride: { saddle: [0, 0.88, -0.36], grips: [0.3, 0.8, 0.45], lean: 0.45 },
+  },
 };
 
 export const SUSPENSION = {
@@ -162,15 +242,43 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['bicycle', 27, 7.6, Math.PI / 2],
   ['scooter', 8.4, -42, Math.PI],
   ['scooter', -12, -158, 0], // by the stadium
-  // the showroom: one of each, facing the street
-  ['kia', 49.8, 16.3, Math.PI],
-  ['nsx', 53.6, 16.3, Math.PI],
-  ['ferrari', 57.4, 16.3, Math.PI],
-  ['concept', 61.3, 16.3, Math.PI],
-  ['volvo', 65.2, 16.3, Math.PI],
-  ['h2r', 68.4, 16.3, Math.PI],
-  ['bicycle', 70.6, 16.3, Math.PI],
-  ['scooter', 72.6, 16.3, Math.PI],
+  ['taxi', -80, 3.2, Math.PI / 2],
+  ['police', 3.2, -90, 0],
+  ['van', -3.2, 85, Math.PI],
+  ['pickup', -110, -3.2, -Math.PI / 2],
+  ['muscle', 95, -3.2, -Math.PI / 2],
+  ['hatch', -30, -3.2, -Math.PI / 2],
+  ['military', -3.2, -120, Math.PI],
+  ['monster', 3.2, 120, 0],
+  ['jawa', 25.2, -16.5, 0],
+  ['sonic', -60, 3.4, Math.PI / 2],
+  ['vespa', -8.4, -30, Math.PI],
+  ['spy', 8.4, 60, 0],
+  // the showroom: one of each, facing the street. Front row (gap in the middle: the way out
+  // for the back row), then the big ones and the two-wheelers at the back
+  ['kia', 49.8, 15.8, Math.PI],
+  ['nsx', 53.7, 15.8, Math.PI],
+  ['ferrari', 57.6, 15.8, Math.PI],
+  ['concept', 61.5, 15.8, Math.PI],
+  ['volvo', 65.4, 15.8, Math.PI],
+  ['taxi', 69.3, 15.8, Math.PI],
+  ['police', 73.2, 15.8, Math.PI],
+  ['oldcar', 77.1, 15.8, Math.PI],
+  ['hatch', 85.2, 15.8, Math.PI],
+  ['classic', 89.1, 15.8, Math.PI],
+  ['muscle', 93.0, 15.8, Math.PI],
+  ['sport', 96.9, 15.8, Math.PI],
+  ['van', 52.2, 27.5, Math.PI],
+  ['pickup', 57.2, 27.5, Math.PI],
+  ['military', 62.6, 27.5, Math.PI],
+  ['monster', 68.0, 27.5, Math.PI],
+  ['h2r', 72.0, 27.5, Math.PI],
+  ['sonic', 74.7, 27.5, Math.PI],
+  ['jawa', 77.4, 27.5, Math.PI],
+  ['vespa', 80.1, 27.5, Math.PI],
+  ['spy', 82.7, 27.5, Math.PI],
+  ['bicycle', 85.3, 27.5, Math.PI],
+  ['scooter', 87.6, 27.5, Math.PI],
 ];
 
 // ---------------------------------------------------------------- sea, helicopter, boat

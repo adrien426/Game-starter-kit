@@ -541,7 +541,7 @@ function makeCity(): void {
   const blocks: [number, number, number, number, number][] = [
     [-25, 25, 16, 16, 30], [-50, 22, 14, 18, 46], [-24, 52, 18, 14, 22], [-52, 54, 16, 16, 34],
     [-25, -25, 16, 16, 18], [-52, -28, 16, 20, 40], [-26, -56, 20, 14, 26],
-    [62, 30, 16, 16, 34], [25, 62, 20, 14, 20], [62, 62, 16, 16, 52],
+    [88, 50, 16, 16, 34], [25, 62, 20, 14, 20], [62, 62, 16, 16, 52],
     [62, -50, 18, 18, 28], [24, -64, 16, 12, 16],
   ];
   blocks.forEach(([x, z, w, d, h], i) => makeTower(x, z, w, d, h, i));
@@ -887,8 +887,8 @@ function makeShop(x0: number, z0: number, x1: number, z1: number, front: 'minZ' 
 
 async function makeShops(): Promise<void> {
   // car showroom, east of the house: the cars inside are real, take the one you want
-  makeShop(46, 11, 80, 21.5, 'minZ', [47.5, 78.5], 5.2, '#e9ecef', '#f4f5f7', 'SHOWROOM AUTO', ['#101820', '#4fc3f7']);
-  MAP.icons.push({ x: 63, z: 16, label: '🚗', color: '#0277bd', name: 'Showroom' });
+  makeShop(46, 11, 100, 32, 'minZ', [47.5, 98.5], 5.2, '#e9ecef', '#f4f5f7', 'SHOWROOM AUTO', ['#101820', '#4fc3f7']);
+  MAP.icons.push({ x: 73, z: 21, label: '🚗', color: '#0277bd', name: 'Showroom' });
   // gun shop, by the sea road: every weapon on the back wall
   const [x0, z0, x1, z1] = [76, -28, 96, -14];
   makeShop(x0, z0, x1, z1, 'maxZ', [84.5, 87.5], 4.2, '#3d3a36', '#5a5450', 'ARMURERIE', ['#1a0f0a', '#ffb300']);
