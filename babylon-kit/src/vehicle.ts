@@ -93,6 +93,7 @@ export class Car implements Vehicle {
   lean!: TransformNode; // bike: leans in turns (the rider too)
   lean_ = 0;
   bikeWheels: { f?: TransformNode; r?: TransformNode } = {};
+  crank?: TransformNode; // bicycle: pedals, turn with the rear wheel
   chassis: TransformNode;
   body: PhysicsBody;
   root: TransformNode;
@@ -235,6 +236,11 @@ export class Car implements Vehicle {
     if (def.bike) {
       const find = (n: string) => root.getDescendants(false).find((x: Node) => x.name === n) as TransformNode | undefined;
       car.bikeWheels = { f: find('wheelF'), r: find('wheelR') };
+      car.crank = find('crank');
+      // the glTF loader drives nodes by quaternion: drop it so .rotation (spin) is used
+      for (const n of [car.bikeWheels.f, car.bikeWheels.r, car.crank]) {
+        if (n?.rotationQuaternion) { n.rotation = n.rotationQuaternion.toEulerAngles(); n.rotationQuaternion = null; }
+      }
     }
 
     // wheels: the glb has one "wheel" node, cloned on the 4 corners
@@ -421,6 +427,7 @@ export class Car implements Vehicle {
     const { f, r } = this.bikeWheels;
     if (f) { f.rotation.x = this.wheels[0].spin; f.rotation.y = -this.steer; }
     if (r) r.rotation.x = this.wheels[2].spin;
+    if (this.crank) this.crank.rotation.x = this.wheels[2].spin * 0.45; // gear: the pedals turn slower than the wheel
   }
 
   get seatParent(): TransformNode { return this.lean; }
