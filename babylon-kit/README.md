@@ -47,6 +47,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | F | monter / descendre de voiture |
 | Molette | zoom |
 | Maj (en voiture / moto) | nitro |
+| Garage (G sur la carte) | s'y arrêter répare la voiture (bosses, fumée) |
 | M / toucher la mini-carte | grande carte : toucher pour poser un repère, le GPS trace la route |
 
 `?quality=low` : sans ombres ni post-traitement (PC faibles).

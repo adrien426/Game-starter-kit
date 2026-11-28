@@ -17,6 +17,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #hint:empty { display: none; }
 #speed { position: absolute; right: 20px; bottom: 20px; font-size: 18px; background: #0008; padding: 8px 14px; border-radius: 10px; }
 #speed b { font-size: 34px; }
+#state-bar { height: 100%; width: 100%; background: #66bb6a; }
+#nitro { flex-wrap: wrap; max-width: 140px; }
 #nitro { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; }
 #nitro[hidden] { display: none; }
 #nitro .tank { width: 90px; height: 7px; border-radius: 4px; background: #fff3; overflow: hidden; }

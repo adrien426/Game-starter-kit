@@ -11,7 +11,7 @@ import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld } from './world';
+import { createWorld, lamps, breakLamp } from './world';
 import { Player } from './player';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
@@ -123,6 +123,7 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------ game loop
   let driving: Vehicle | null = null;
+  let map: MapUI | null = null;
   let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
   const nearestCar = () => {
@@ -138,6 +139,27 @@ async function main(): Promise<void> {
   };
 
   // a moving car knocks down whoever it touches
+  // a fast car knocks the street lamps over (and gets a dent)
+  const lampHits = () => {
+    for (const c of cars) {
+      if (!(c instanceof Car) || Math.abs(c.speed) < 6) continue;
+      const inv = c.chassis.getWorldMatrix().clone().invert();
+      const v = c.body.getLinearVelocity();
+      for (const l of lamps) {
+        if (l.broken || Math.abs(l.x - c.position.x) > 6 || Math.abs(l.z - c.position.z) > 6) continue;
+        const p = Vector3.TransformCoordinates(new Vector3(l.x, c.position.y + 0.5, l.z), inv);
+        const ahead = Math.abs(c.speed) * PHYSICS.step * 2;
+        if (Math.abs(p.x) < c.size[0] / 2 + 0.15 && Math.abs(p.z) < c.size[2] / 2 + 0.15 + ahead) {
+          breakLamp(l, v);
+          c.impact(v.normalizeToNew(), 3 + Math.abs(c.speed) * 0.3);
+          v.scaleInPlace(0.82); // the impact costs some speed
+          c.body.setLinearVelocity(v);
+          c.prevV.copyFrom(v);
+        }
+      }
+    }
+  };
+
   const carHits = () => {
     for (const c of cars) {
       const sp = Math.abs(c.speed);
@@ -180,6 +202,12 @@ async function main(): Promise<void> {
     }
     world.update(dt, player.position);
     carHits();
+    lampHits();
+    // garage: drive in, stop, the car is repaired
+    if (driving instanceof Car && driving.damage > 0 && Math.abs(driving.speed) < 2) {
+      const p = driving.position;
+      if (p.x > 31.5 && p.x < 41.5 && p.z > 18.5 && p.z < 27.8) { driving.repair(); map?.showToast('Voiture réparée !'); }
+    }
 
     // hint text
     const near = !driving && nearestCar();
@@ -192,7 +220,7 @@ async function main(): Promise<void> {
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
   const fireBtn = document.querySelector('#touch [data-key="Mouse0"]') as HTMLElement;
-  const nitroBar = $('nitro-bar'), nitroBox = $('nitro');
+  const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
   scene.onBeforeRenderObservable.add(() => {
@@ -223,6 +251,8 @@ async function main(): Promise<void> {
     nitroBox.hidden = !car;
     if (car) {
       nitroBar.style.width = (car.nitro * 100).toFixed(0) + '%';
+      stateBar.style.width = ((1 - car.damage) * 100).toFixed(0) + '%';
+      stateBar.style.background = car.damage > 0.7 ? '#e53935' : car.damage > 0.4 ? '#ffa726' : '#66bb6a';
       nitroBox.classList.toggle('on', car.boosting);
     }
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
@@ -275,7 +305,7 @@ async function main(): Promise<void> {
   $('loading').hidden = true;
   $('hud').hidden = false;
   // map: the game pauses while the big map is open
-  const map = new MapUI();
+  map = new MapUI();
   let paused = false;
   map.onToggle = (open) => { paused = open; if (!open) clearPressed(); };
   scene.onBeforeRenderObservable.add(() => {
@@ -292,7 +322,7 @@ async function main(): Promise<void> {
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, get driving() { return driving; } };
 }
 
 main().catch((e) => {

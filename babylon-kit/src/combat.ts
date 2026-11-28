@@ -126,7 +126,7 @@ const effects = {
   flashT: 0,
   tracers: [] as { m: Mesh; t: number }[],
   systems: {} as Record<string, ParticleSystem>,
-  pools: [] as { m: Mesh; t: number; size: number }[],
+  pools: [] as { m: Mesh; t: number; size: number; stretch: number }[],
 
   muzzle(p: Vector3) {
     if (!this.flash) return;
@@ -157,9 +157,11 @@ const effects = {
     m.rotation.x = Math.PI / 2;
     m.position.set(p.x, p.y + 0.02, p.z);
     m.scaling.setAll(0.05);
+    m.rotation.y = Math.random() * Math.PI;
     m.material = bloodMat;
     m.isPickable = false;
-    this.pools.push({ m, t: 0, size: 0.7 + Math.random() * 0.3 });
+    // a modest stain, a bit oval
+    this.pools.push({ m, t: 0, size: 0.28 + Math.random() * 0.14, stretch: 0.7 + Math.random() * 0.5 });
     if (this.pools.length > 12) this.pools.shift()!.m.dispose();
   },
   update(dt: number) {
@@ -174,7 +176,8 @@ const effects = {
     });
     for (const p of this.pools) {
       p.t += dt;
-      p.m.scaling.setAll(Math.min(p.size, 0.05 + p.t * 0.12));
+      const s = Math.min(p.size, 0.05 + p.t * 0.06);
+      p.m.scaling.set(s * p.stretch, s, 1);
     }
   },
 };
@@ -214,6 +217,8 @@ function makeSystem(name: string, c1: Color4, c2: Color4, size: [number, number]
   return ps;
 }
 let dotTex: DynamicTexture;
+/** Soft round sprite shared by the particle effects (smoke of damaged cars too). */
+export const particleTexture = (): DynamicTexture => dotTex;
 
 // ---------------------------------------------------------------- sounds (synthesized, no files)
 
@@ -248,6 +253,7 @@ export const sfx = {
   empty: () => play(0.04, 4000, 0.2, 'highpass'),
   reload: () => { play(0.06, 3000, 0.3, 'highpass'); setTimeout(() => play(0.06, 2500, 0.3, 'highpass'), 350); },
   hurt: () => play(0.1, 300, 0.6),
+  crash: (hard: number) => { play(0.35, 380, Math.min(1, 0.4 + hard)); play(0.25, 1600, Math.min(0.6, 0.2 + hard * 0.5), 'bandpass'); },
 };
 
 // ---------------------------------------------------------------- init

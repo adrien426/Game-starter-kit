@@ -3,8 +3,9 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, AssetContainer, LoadAssetContainerAsync, ShadowGenerator,
   PhysicsBody, PhysicsMotionType, PhysicsShapeContainer, PhysicsShapeBox, PhysicsRaycastResult, PhysicsEngineV2,
-  PBRMaterial, Color3, Material, Node, AbstractMesh, MeshBuilder,
+  PBRMaterial, Color3, Color4, Material, Node, AbstractMesh, MeshBuilder, Mesh, Matrix, VertexBuffer, VertexData, ParticleSystem,
 } from '@babylonjs/core';
+import { sfx, effects, particleTexture } from './combat';
 import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP, WATER, NITRO } from './config';
 import type { PhysicsShape } from '@babylonjs/core';
 
@@ -74,6 +75,13 @@ interface Wheel {
 export class Car implements Vehicle {
   nitro = 1; // tank, 0..1
   boosting = false;
+  /** 0 = new, 1 = wreck: less power, smoke. Crashes add to it, the garage repairs it. */
+  damage = 0;
+  prevV = new Vector3(); // velocity at the last step (crash detection)
+  private skipImpact = 2;
+  private dentable: { m: Mesh; pos: Float32Array; nrm: Float32Array | null }[] | null = null;
+  private smoke: ParticleSystem | null = null;
+  private smokeAt = new Vector3();
   def: CarType;
   kind: 'car' | 'bike';
   name: string;
@@ -276,7 +284,8 @@ export class Car implements Vehicle {
     // nitro: burns while held with the throttle on, refills slowly
     this.boosting = !!ctl?.boost && throttle > 0 && this.nitro > 0.02;
     this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -NITRO.burn : NITRO.refill) * dt));
-    const top = def.topSpeedKmh / 3.6 * (this.boosting ? NITRO.topSpeed : 1);
+    const top = def.topSpeedKmh / 3.6 * (this.boosting ? NITRO.topSpeed : 1) * (1 - 0.4 * this.damage);
+    this.detectImpact(mtx, up);
     const forwardBrake = (throttle < 0 && speed > 0.8) || (throttle > 0 && speed < -0.8);
     this.braking = forwardBrake || !!ctl?.handbrake;
 
@@ -337,7 +346,7 @@ export class Car implements Vehicle {
       else if (throttle !== 0) {
         const share = wh.front ? 0.35 : 0.65; // all-wheel drive, more to the rear
         const limit = throttle > 0 ? Math.max(0, 1 - speed / top) : Math.max(0, 1 + speed / 12);
-        fLong += throttle * def.engineForce * (throttle > 0 ? (this.boosting ? NITRO.force : 1) : 0.5) * share * 0.5 * limit;
+        fLong += throttle * def.engineForce * (throttle > 0 ? (this.boosting ? NITRO.force : 1) : 0.5) * share * 0.5 * limit * (1 - 0.6 * this.damage);
       }
       if (Math.abs(fLong) > Math.abs(vF * mQ / dt) && (forwardBrake || handbrake || !ctl)) fLong = -vF * mQ / dt; // brakes stop, never push back
       // friction circle
@@ -371,6 +380,11 @@ export class Car implements Vehicle {
       wh.spinNode.rotation.x = wh.spin;
     }
     if (this.tail) this.tail.emissiveColor.set(this.braking ? 2.5 : 0.5, 0.02, 0.02);
+    if (this.smoke) {
+      const [, Hh, L] = def.size;
+      Vector3.TransformCoordinatesFromFloatsToRef(0, Hh * 0.75, L * 0.3, mtx, this.smokeAt);
+      (this.smoke.emitter as Vector3).copyFrom(this.smokeAt);
+    }
     // the character blocker follows the car (it moves with a velocity: it pushes)
     this.blocker?.setTargetTransform(this.chassis.position, this.chassis.rotationQuaternion!);
   }
@@ -399,6 +413,122 @@ export class Car implements Vehicle {
 
   get seatParent(): TransformNode { return this.lean; }
 
+  // ------------------------------------------------------------ damage
+
+  /** A sudden loss of horizontal speed = a crash (wall, pole, other car). */
+  private detectImpact(mtx: Matrix, up: Vector3): void {
+    const v = this.v;
+    const dv = this.prevV.subtract(v);
+    dv.subtractInPlace(up.scale(Vector3.Dot(dv, up))); // landings do not count
+    this.prevV.copyFrom(v);
+    if (this.skipImpact > 0) { this.skipImpact--; return; }
+    const hard = dv.length();
+    if (hard < 4) return;
+    this.impact(dv.normalize(), hard, mtx);
+  }
+
+  /** dir: toward the obstacle (world), hard: speed lost in m/s. */
+  impact(dir: Vector3, hard: number, mtx = this.chassis.computeWorldMatrix(true)): void {
+    this.damage = Math.min(1, this.damage + (hard - 3) * 0.022);
+    // contact point on the car's box, on the side of the obstacle
+    const [W, Hh, L] = this.def.size;
+    const inv = mtx.clone().invert();
+    const l = Vector3.TransformNormal(dir, inv);
+    l.y = 0;
+    const t = Math.min(W / 2 / Math.max(1e-3, Math.abs(l.x)), L / 2 / Math.max(1e-3, Math.abs(l.z)));
+    const p = Vector3.TransformCoordinates(new Vector3(l.x * t, Hh * 0.5, l.z * t), mtx);
+    sfx.crash(Math.min(1, hard / 20));
+    effects.burst(p, 'spark');
+    if (!this.def.bike) this.dent(p, dir, Math.min(0.22, 0.012 * hard), 0.45 + Math.min(0.5, hard * 0.025));
+    if (this.damage > 0.4 && !this.smoke) this.startSmoke();
+    if (this.smoke) this.updateSmoke();
+  }
+
+  /** Pushes the body's vertices around p inward (a dent). */
+  private dent(p: Vector3, dir: Vector3, depth: number, radius: number): void {
+    if (!this.dentable) {
+      // the bodywork: every mesh but the wheels; own geometry (clones share it)
+      const underWheel = (n: Node | null): boolean => !!n && (/^wheel/i.test(n.name) || underWheel(n.parent));
+      this.dentable = [];
+      for (const m of this.root.getChildMeshes(false)) {
+        if (!(m instanceof Mesh) || underWheel(m) || !m.getVerticesData(VertexBuffer.PositionKind)) continue;
+        m.makeGeometryUnique();
+        const pos = Float32Array.from(m.getVerticesData(VertexBuffer.PositionKind)!);
+        const nrm = m.getVerticesData(VertexBuffer.NormalKind);
+        m.setVerticesData(VertexBuffer.PositionKind, Float32Array.from(pos), true);
+        if (nrm) m.setVerticesData(VertexBuffer.NormalKind, Float32Array.from(nrm), true);
+        this.dentable.push({ m, pos, nrm: nrm ? Float32Array.from(nrm) : null });
+      }
+    }
+    for (const { m } of this.dentable) {
+      const wm = m.computeWorldMatrix(true), inv = wm.clone().invert();
+      const lp = Vector3.TransformCoordinates(p, inv);
+      const ld = Vector3.TransformNormal(dir.scale(depth), inv);
+      const lr = Vector3.TransformNormal(new Vector3(radius, 0, 0), inv).length();
+      const pos = m.getVerticesData(VertexBuffer.PositionKind) as Float32Array;
+      const moved: number[] = [];
+      for (let i = 0; i < pos.length; i += 3) {
+        const dx = pos[i] - lp.x, dy = pos[i + 1] - lp.y, dz = pos[i + 2] - lp.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= lr * lr) continue;
+        const f = (1 - Math.sqrt(d2) / lr) ** 2 * (0.75 + 0.5 * Math.sin(i * 12.9898)); // a bit uneven: crumpled
+        pos[i] += ld.x * f; pos[i + 1] += ld.y * f; pos[i + 2] += ld.z * f;
+        moved.push(i);
+      }
+      if (!moved.length) continue;
+      m.updateVerticesData(VertexBuffer.PositionKind, pos);
+      // new normals for the dented area only, turned like the old ones (the model is mirrored)
+      const idx = m.getIndices(), old = m.getVerticesData(VertexBuffer.NormalKind);
+      if (idx && old) {
+        const n = new Float32Array(pos.length);
+        VertexData.ComputeNormals(pos, idx, n);
+        for (const i of moved) {
+          const sgn = n[i] * old[i] + n[i + 1] * old[i + 1] + n[i + 2] * old[i + 2] < 0 ? -1 : 1;
+          old[i] = n[i] * sgn; old[i + 1] = n[i + 1] * sgn; old[i + 2] = n[i + 2] * sgn;
+        }
+        m.updateVerticesData(VertexBuffer.NormalKind, old);
+      }
+      m.refreshBoundingInfo();
+    }
+  }
+
+  private startSmoke(): void {
+    const ps = new ParticleSystem('carSmoke', 120, this.chassis.getScene());
+    ps.particleTexture = particleTexture();
+    ps.emitter = this.smokeAt.clone();
+    ps.minEmitBox = new Vector3(-0.25, 0, -0.2); ps.maxEmitBox = new Vector3(0.25, 0, 0.2);
+    ps.minSize = 0.4; ps.maxSize = 1.1;
+    ps.minLifeTime = 1.2; ps.maxLifeTime = 2.4;
+    ps.minEmitPower = 0.4; ps.maxEmitPower = 1;
+    ps.direction1 = new Vector3(-0.3, 1, -0.3); ps.direction2 = new Vector3(0.3, 1.6, 0.3);
+    ps.gravity = new Vector3(0, 0.6, 0);
+    ps.blendMode = ParticleSystem.BLENDMODE_STANDARD;
+    ps.start();
+    this.smoke = ps;
+  }
+
+  private updateSmoke(): void {
+    if (!this.smoke) return;
+    const k = Math.max(0, (this.damage - 0.4) / 0.6); // light grey -> thick black
+    const c = 0.75 - 0.65 * k;
+    this.smoke.color1 = new Color4(c, c, c, 0.45 + 0.3 * k);
+    this.smoke.color2 = new Color4(c * 0.8, c * 0.8, c * 0.8, 0.35 + 0.3 * k);
+    this.smoke.colorDead = new Color4(c, c, c, 0);
+    this.smoke.emitRate = 8 + 40 * k;
+  }
+
+  /** Garage: dents and smoke gone. */
+  repair(): void {
+    this.damage = 0;
+    this.smoke?.dispose();
+    this.smoke = null;
+    for (const { m, pos, nrm } of this.dentable ?? []) {
+      m.updateVerticesData(VertexBuffer.PositionKind, Float32Array.from(pos));
+      if (nrm) m.updateVerticesData(VertexBuffer.NormalKind, Float32Array.from(nrm));
+      m.refreshBoundingInfo();
+    }
+  }
+
   /** Put the car back on its wheels, same place, same heading. */
   reset(scene: Scene): void {
     const yaw = this.yaw;
@@ -407,6 +537,7 @@ export class Car implements Vehicle {
     this.chassis.rotationQuaternion = Quaternion.FromEulerAngles(0, yaw, 0);
     this.body.setLinearVelocity(Vector3.Zero());
     this.body.setAngularVelocity(Vector3.Zero());
+    this.skipImpact = 3; // the stop is not a crash
     scene.onAfterPhysicsObservable.addOnce(() => { this.body.disablePreStep = true; });
   }
 
