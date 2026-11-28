@@ -222,7 +222,7 @@ export class Player extends Actor {
     placeGun(g, pose.grip, pose.dir);
   }
 
-  enterCar(seatParent: TransformNode, seat: Vector3): void {
+  enterCar(seatParent: TransformNode, seat: Vector3, pose = 'SeatedIdle'): void {
     this.driving = true;
     this.enabled = false;
     this.swimming = false;
@@ -231,7 +231,7 @@ export class Player extends Actor {
     this.model.body.position.copyFrom(seat);
     this.model.body.rotation.set(0, 0, 0);
     this.cc.setPosition(new Vector3(0, -200, 0)); // capsule out of the way
-    this.anim.play('SeatedIdle');
+    this.anim.play(pose);
   }
 
   exitCar(at: Vector3, yaw: number): void {

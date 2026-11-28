@@ -54,6 +54,12 @@ export interface CarType {
   topSpeedKmh: number;
   grip: number; // tyre friction coefficient
   police?: boolean;
+  /** Rider pose: seated (default) or standing (scooter). */
+  rider?: 'seated' | 'standing';
+  /** No nitro (bicycle, scooter). */
+  noNitro?: boolean;
+  /** Model made of many small parts: merge them (fewer draw calls). */
+  mergeParts?: boolean;
   /** Parts missing from the model, chassis space: [y, zMin, zMax, width]. */
   roofPanel?: [number, number, number, number];
   cabinFloor?: [number, number, number, number];
@@ -76,6 +82,26 @@ export const CARS: Record<string, CarType> = {
     name: 'Superbike', model: 'models/vehicles/h2r.glb', bike: true,
     size: [0.6, 1.2, 2.4], wheelRadius: 0.39, wheelX: 0.22, wheelZ: 0.88, wheelY: 0.39,
     seat: [0, 0.45, -0.25], roof: 9, mass: 300, engineForce: 4800, topSpeedKmh: 245, grip: 1.6,
+  },
+  ferrari: {
+    name: 'Ferrari', model: 'models/vehicles/ferrari.glb',
+    size: [2.0, 1.12, 4.53], wheelRadius: 0.358, wheelX: 0.82, wheelZ: 1.325, wheelY: 0.358,
+    seat: [-0.38, 0.02, -0.2], roof: 1.18, mass: 1350, engineForce: 13500, topSpeedKmh: 275, grip: 1.55,
+  },
+  concept: {
+    name: 'Concept', model: 'models/vehicles/concept.glb',
+    size: [2.1, 1.06, 4.36], wheelRadius: 0.384, wheelX: 0.98, wheelZ: 1.4, wheelY: 0.384,
+    seat: [-0.4, 0.02, -0.15], roof: 1.09, mass: 1450, engineForce: 12000, topSpeedKmh: 250, grip: 1.5,
+  },
+  bicycle: {
+    name: 'Vélo', model: 'models/vehicles/bicycle.glb', bike: true, mergeParts: true,
+    size: [0.5, 1.05, 1.75], wheelRadius: 0.356, wheelX: 0.12, wheelZ: 0.52, wheelY: 0.356,
+    seat: [0, 0.38, -0.22], roof: 9, mass: 95, engineForce: 700, topSpeedKmh: 32, grip: 1.3, noNitro: true,
+  },
+  scooter: {
+    name: 'Trottinette', model: 'models/vehicles/scooter.glb', bike: true, rider: 'standing',
+    size: [0.45, 1.14, 1.12], wheelRadius: 0.11, wheelX: 0.1, wheelZ: 0.42, wheelY: 0.11,
+    seat: [0, 0.14, -0.08], roof: 9, mass: 90, engineForce: 600, topSpeedKmh: 25, grip: 1.2, noNitro: true,
   },
   volvo: {
     name: 'Police', model: 'models/vehicles/volvo.glb', police: true,
@@ -103,6 +129,18 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['volvo', 16.2, -16, 0],
   ['nsx', 36.5, 24, Math.PI], // in the garage
   ['h2r', 19.6, -16, 0],
+  ['bicycle', 21.6, -16.5, 0],
+  ['scooter', 23.0, -16.5, 0],
+  // around the city
+  ['ferrari', -45, 3.2, Math.PI / 2],
+  ['concept', 3.2, 55, 0],
+  ['kia', -3.2, -60, Math.PI],
+  ['volvo', 70, -3.2, -Math.PI / 2],
+  ['h2r', -3.4, 32, Math.PI],
+  ['bicycle', -8.4, 40, 0], // sidewalks: beside the lamp posts (x = ±7.4)
+  ['bicycle', 27, 7.6, Math.PI / 2],
+  ['scooter', 8.4, -42, Math.PI],
+  ['scooter', -12, -158, 0], // by the stadium
 ];
 
 // ---------------------------------------------------------------- sea, helicopter, boat
