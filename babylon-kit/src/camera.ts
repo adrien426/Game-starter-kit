@@ -11,6 +11,7 @@ export class FollowCam {
   boost = 0; // nitro: 0..1, widens the view (speed feeling)
   shake = 0; // crash: 0..1, shakes the view for a moment
   scope = 0; // sniper scope: 0..1
+  fp = 0; // first-person aim: 0..1 (the camera goes to the eyes)
   viewYawOffset = 0; // turns only the view around the target (tests, photo mode)
   private dist = CAMERA.distance;
   private zoom = 1;
@@ -31,8 +32,8 @@ export class FollowCam {
    * @param target point to look at (world)
    * @param car when driving: its heading, speed and body (ignored by the wall ray)
    */
-  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody; dist?: number }, aim = 0): void {
-    this.cam.fov = (1.0 + this.boost * 0.18) * (1 - this.scope * 0.7);
+  update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody; dist?: number }, aim = 0, eye?: Vector3): void {
+    this.cam.fov = (1.0 + this.boost * 0.18) * (1 - this.scope * 0.7) * (1 - this.fp * 0.25);
     const l = consumeLook();
     const touch = matchMedia('(pointer: coarse)').matches;
     const s = touch ? CAMERA.touchSensitivity / 2.4 : CAMERA.sensitivity;
@@ -77,6 +78,12 @@ export class FollowCam {
       this.cam.position.addInPlace(new Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
       this.shake = Math.max(0, this.shake - dt * 1.8);
     }
+    if (eye && this.fp > 0.001) {
+      // first person: from the eyes, looking where the sight is
+      this.cam.position = Vector3.Lerp(this.cam.position, eye, this.fp);
+      this.cam.setTarget(Vector3.Lerp(this.target, eye.add(this.direction.scale(30)), this.fp));
+      return;
+    }
     this.cam.setTarget(this.target);
   }
 
@@ -88,6 +95,6 @@ export class FollowCam {
 
   /** Start of the crosshair ray: the camera position without the photo offset. */
   get aimOrigin(): Vector3 {
-    return this.viewYawOffset ? this.target.subtract(this.direction.scale(this.dist)) : this.cam.position;
+    return this.viewYawOffset && this.fp < 0.5 ? this.target.subtract(this.direction.scale(this.dist)) : this.cam.position;
   }
 }

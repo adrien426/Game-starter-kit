@@ -20,7 +20,7 @@ import { Heli } from './heli';
 import { Boat } from './boat';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
-import { initCombat, actors, effects } from './combat';
+import { initCombat, actors, effects, castShot } from './combat';
 import { MapUI, Blip } from './minimap';
 
 // meshopt decoder served with the game (no external CDN)
@@ -310,7 +310,10 @@ async function main(): Promise<void> {
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
     } else {
-      cam.update(dt, player.position.add(new Vector3(0, CAMERA.height, 0)), undefined, player.alive ? player.aimW : 0);
+      cam.fp += ((player.fpAim ? 1 : 0) - cam.fp) * Math.min(1, dt * 10);
+      // the eyes: in front of the face, so the head is not in the way
+      const eye = cam.fp > 0.001 ? player.bonePos('Head').add(new Vector3(0, 0.09, 0)).add(player.forward.scale(0.16)) : undefined;
+      cam.update(dt, player.position.add(new Vector3(0, CAMERA.height, 0)), undefined, player.alive ? player.aimW : 0, eye);
     }
     updateHud(dt);
     speedBox.hidden = !driving;
@@ -412,7 +415,7 @@ async function main(): Promise<void> {
   });
 
   // ------------------------------------------------------------ HUD
-  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), hurtFx = $('hurt');
+  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), hurtFx = $('hurt');
   let hurtFlash = 0, hitMark = 0;
   player.events.onHurt = () => { hurtFlash = 0.35; };
   player.events.onHitTarget = () => { hitMark = 0.15; };
@@ -422,7 +425,10 @@ async function main(): Promise<void> {
     const w = player.weapon, a = player.ammo[player.weaponIndex];
     const text = w.model && !w.melee ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
     if (weaponBox.textContent !== text) weaponBox.textContent = text;
-    cross.hidden = driving !== null || !player.armed || !player.alive;
+    cross.hidden = driving !== null || !player.armed || !player.alive || cam.fp > 0.6;
+    sight.hidden = driving !== null || !player.armed || !player.alive || cam.fp < 0.6;
+    document.body.classList.toggle('armed', !driving && player.armed && player.alive);
+    document.body.classList.toggle('fp-aim', player.fpAim);
     weaponBox.hidden = driving !== null;
     hitMark = Math.max(0, hitMark - dt);
     cross.classList.toggle('hit', hitMark > 0);
@@ -457,7 +463,7 @@ async function main(): Promise<void> {
 
   // test hooks
   (window as any).__weapons = WEAPONS;
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, get driving() { return driving; } };
 }
 
 main().catch((e) => {

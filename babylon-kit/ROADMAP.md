@@ -16,6 +16,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Port : 8 bateaux dont 3 jet-skis (modèles du Drive, les .usdz sont maintenant convertis)
 - [x] Armes en grille avec photos (3 par ligne, 2 lignes, on glisse) ; 20 armes : fusils à pompe, snipers (zoom), mitraillettes, lance-flammes, batte, couteau, katana…
 - [x] **Véhicules du Drive, étape 1** : 11 voitures (taxi, police US, berline, compacte, classique, muscle car, supercar, camionnette, pick-up, blindé, monster truck) et 4 motos (Sonic, Jawa, Vespa, Hypersport), en ville et dans le showroom agrandi (2 rangées)
+- [x] James n'est plus transparent ; vrais coups de katana / batte / couteau ; tirs sur le squelette (tête et cœur tuent, même de dos) ; visée à la première personne (V / « 🎯 Viser », petit carré)
 
 ## Ensuite
 - [ ] Véhicules du Drive, étape 2 : yachts, sous-marin (plonger), BMX

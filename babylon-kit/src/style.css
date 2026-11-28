@@ -33,6 +33,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
 #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
 #crosshair.hit::before, #crosshair.hit::after { background: #ff3b3b; }
+/* first-person aim: a small square sight with a red dot */
+#sight { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid #ffffffd0;
+  border-radius: 6px; box-shadow: 0 0 3px #000, inset 0 0 3px #000; pointer-events: none; }
+#sight i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff2b2b; box-shadow: 0 0 4px #ff2b2b; }
+.aim-btn { display: none; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0000099 100%); }
 #status { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
 .health { width: 200px; height: 12px; border-radius: 6px; background: #0008; overflow: hidden; border: 1px solid #fff4; }
@@ -141,6 +146,10 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
   #minimap-wrap { left: 12px; bottom: auto; top: 30px; width: 116px; height: 116px; }
   #gps-dist { font-size: 12px; bottom: -8px; }
   .bm-tip { font-size: 12px; }
+  /* first-person aim: only with a gun */
+  body.armed .aim-btn { display: block; position: absolute; right: 18px; bottom: 246px; pointer-events: auto; padding: 10px 14px;
+    border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }
+  body.fp-aim .aim-btn { background: #e53935cc; }
   /* in a car: only the brake and the door button */
   body.in-car #touch [data-key="Mouse0"], body.in-car #touch [data-key="KeyC"],
   body.no-vehicle #touch [data-key="KeyF"] { visibility: hidden; } /* "Monter" only next to a vehicle */

@@ -24,6 +24,13 @@ export class Player extends Actor {
   queuedPunch = false;
   shotQueued = 0; // a tap on the trigger waits a little for the aim
   combo = 0;
+  /** First-person aim (V / the "Viser" button): the camera goes to the eyes, a sight in the middle. */
+  fpAim = false;
+  /** Sword / bat / knife swing in progress: time since it started (-1: none). */
+  swingT = -1;
+  private swingDur = 0.45;
+  private swingSide = 1;
+  private swingHit = false;
   events: PlayerEvents = {};
   private spawn = new Vector3();
   private wish = new Vector3();
@@ -132,7 +139,9 @@ export class Player extends Actor {
     const fireHeld = isDown('Mouse0'), firePressed = wasPressed('Mouse0'), aimHeld = isDown('Mouse2');
     if (firePressed && this.armed) this.shotQueued = 0.4;
     this.shotQueued -= dt;
-    this.aiming = this.armed && !this.swimming && (aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
+    if (wasPressed('KeyV') && this.armed) this.fpAim = !this.fpAim;
+    if (!this.armed || this.swimming || !this.alive) this.fpAim = false;
+    this.aiming = this.armed && !this.swimming && (this.fpAim || aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
     this.aimW += ((this.aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 12);
 
     // aim point: what is under the crosshair
@@ -150,7 +159,24 @@ export class Player extends Actor {
     else if (amount > 0.05 && !this.action?.lockMove) this.turnToward(Math.atan2(this.wish.x, this.wish.z), dt);
 
     // ---- fight
-    if (!this.armed) {
+    if (this.weapon.melee) {
+      // katana, bat, knife: a real swing (arms moved in code, see poseArms), not a punch
+      if (firePressed && !this.action && (this.swingT < 0 || this.swingT > this.swingDur * 0.75)) {
+        this.yaw = camYaw;
+        const id = this.weapon.id;
+        this.swingDur = id === 'knife' ? 0.32 : id === 'bat' ? 0.55 : 0.48;
+        this.swingSide = this.swingT >= 0 || this.combatT < 0.6 ? -this.swingSide : 1; // combo: back and forth
+        this.swingT = 0;
+        this.swingHit = false;
+        this.combatT = 0;
+        sfx.whoosh();
+      }
+      if (wasPressed('KeyC') && !this.action && this.swingT < 0) {
+        this.yaw = camYaw;
+        this.startAction('MmaKick', { speed: 1.5, hits: [0.42], damage: COMBAT.kickDamage, lockMove: true, low: true });
+        this.combatT = 0;
+      }
+    } else if (!this.armed) {
       if (firePressed) {
         if (!this.action) this.punch(camYaw);
         else if (this.action.name !== 'MmaKick') this.queuedPunch = true;
@@ -184,6 +210,15 @@ export class Player extends Actor {
           this.reload();
         }
       }
+    }
+    if (this.swingT >= 0) {
+      this.swingT += dt;
+      if (!this.swingHit && this.swingT >= this.swingDur * 0.42) {
+        this.swingHit = true;
+        const id = this.weapon.id, range = id === 'katana' ? 2.1 : id === 'bat' ? 1.9 : 1.2;
+        if (meleeHit(this, this.weapon.damage, false, null, range, id !== 'bat')) this.events.onHitTarget?.();
+      }
+      if (this.swingT >= this.swingDur || !this.weapon.melee) this.swingT = -1;
     }
     const dmg = this.tickAction(dt);
     if (dmg) meleeHit(this, dmg, !!this.action?.low);
@@ -268,17 +303,67 @@ export class Player extends Actor {
   poseArms(): void {
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving || !this.alive) return;
-    if (!g.def.twoHands && !g.def.melee) this.pistolArms(this.aimPoint, this.aimW);
+    if (g.def.melee) return this.meleeArms(g);
+    if (!g.def.twoHands) this.pistolArms(this.aimPoint, this.aimW);
     const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);
-    if (g.def.melee) pose.dir = this.forward.scale(0.6).add(new Vector3(0, 1, 0)).normalize(); // blade up
     placeGun(g, pose.grip, pose.dir);
+  }
+
+  /**
+   * Sword / bat / knife: guard pose, or the swing. The hands follow an arc in front of
+   * the chest (katana: diagonal cut, bat: wide flat swing, knife: a stab), the blade
+   * points out from the body along the arc; both hands on the katana and the bat.
+   */
+  private meleeArms(g: Gun): void {
+    const id = g.def.id, f = this.forward, up = new Vector3(0, 1, 0), right = new Vector3(f.z, 0, -f.x);
+    const chest = this.bonePos('Spine2');
+    const at = (r: number, u: number, fw: number) => chest.add(right.scale(r)).add(up.scale(u)).add(f.scale(fw));
+    const s = this.swingSide;
+    // [guard, wind-up, end of the cut] (right, up, forward from the chest) and the arc centre
+    const K = id === 'bat'
+      ? { guard: [0.22, 0.05, 0.12], wind: [0.42 * s, 0.18, -0.15], end: [-0.42 * s, 0.02, 0.38], c: [0, 0, -0.2] }
+      : id === 'knife'
+        ? { guard: [0.2, -0.15, 0.28], wind: [0.22, -0.05, 0.08], end: [0.06, 0.08, 0.62], c: [0.1, -0.05, -0.3] }
+        : { guard: [0.15, -0.12, 0.32], wind: [0.32 * s, 0.38, 0.02], end: [-0.3 * s, -0.4, 0.42], c: [0, 0, -0.15] };
+    const C = at(K.c[0], K.c[1], K.c[2]);
+    const P = (k: number[]) => at(k[0], k[1], k[2]);
+    // the guard: blade up and forward (katana, knife), bat resting back on the shoulder
+    const guardDir = id === 'bat' ? up.add(f.scale(-0.5)).add(right.scale(0.15)).normalize() : up.scale(id === 'knife' ? 0.3 : 0.9).add(f).normalize();
+    let hand = P(K.guard), dir = guardDir;
+    if (this.swingT >= 0) {
+      const u = this.swingT / this.swingDur;
+      const arc = (a: Vector3, b: Vector3, t: number) => { // around C, so the blade sweeps a circle
+        const va = a.subtract(C), vb = b.subtract(C);
+        const v = Vector3.Lerp(va.normalizeToNew(), vb.normalizeToNew(), t).normalize().scale(va.length() + (vb.length() - va.length()) * t);
+        return C.add(v);
+      };
+      const out = (p: Vector3) => p.subtract(C).normalize();
+      if (u < 0.3) { // wind-up
+        const t = smooth(u / 0.3);
+        hand = Vector3.Lerp(P(K.guard), P(K.wind), t);
+        dir = Vector3.Lerp(guardDir, out(P(K.wind)).add(up.scale(id === 'knife' ? 0 : 0.4)).normalize(), t).normalize();
+      } else if (u < 0.62) { // the cut: fast
+        const t = smooth((u - 0.3) / 0.32);
+        hand = id === 'knife' ? Vector3.Lerp(P(K.wind), P(K.end), t) : arc(P(K.wind), P(K.end), t);
+        dir = id === 'knife' ? f : out(hand);
+      } else { // back to the guard
+        const t = smooth((u - 0.62) / 0.38);
+        hand = Vector3.Lerp(P(K.end), P(K.guard), t);
+        dir = Vector3.Lerp(id === 'knife' ? f : out(P(K.end)), guardDir, t).normalize();
+      }
+    }
+    const elbowDown = up.scale(-0.7);
+    this.ik2('RightArm', 'RightForeArm', 'RightHand', hand, elbowDown.add(right.scale(0.7)));
+    if (id !== 'knife') this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', hand.subtract(dir.scale(0.13)), elbowDown.subtract(right.scale(0.7)));
+    const grip = Vector3.Lerp(this.bonePos('RightHand'), this.bonePos('RightHandMiddle1'), 0.6);
+    placeGun(g, grip, dir);
   }
 
   render(dt = 0): void {
     this.updateWounds(dt);
     this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive));
     const g = this.guns[this.weaponIndex];
-    if (!g || this.driving) return;
+    if (!g || this.driving || g.def.melee) return; // swords: placed in poseArms
     const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);
     placeGun(g, pose.grip, pose.dir);
   }
@@ -306,6 +391,11 @@ export class Player extends Actor {
     this.syncBody();
     this.anim.play('Idle');
   }
+}
+
+function smooth(t: number): number {
+  t = Math.max(0, Math.min(1, t));
+  return t * t * (3 - 2 * t);
 }
 
 function clamp(v: number, a: number, b: number): number {
