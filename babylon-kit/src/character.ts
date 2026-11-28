@@ -415,6 +415,30 @@ export class Actor {
     this.aimBone(lA, lH, hand.subtract(right.scale(0.05)).add(new Vector3(0, -0.04, 0)), w);
   }
 
+  /**
+   * Two-bone IK (arm or leg): bends `mid` and turns `upper` so that `end` reaches
+   * `target`. The elbow / knee stays on the side it already points to, pushed
+   * toward `hint` (a world direction) if given.
+   */
+  ik2(upper: string, mid: string, end: string, target: Vector3, hint?: Vector3, w = 1): void {
+    const N = (n: string) => this.model.nodes.get(n) as TransformNode | undefined;
+    const A = N(upper), B = N(mid), C = N(end);
+    if (!A || !B || !C) return;
+    const pa = this.bonePos(upper), pb = this.bonePos(mid), pc = this.bonePos(end);
+    const l1 = Vector3.Distance(pa, pb), l2 = Vector3.Distance(pb, pc);
+    const d = target.subtract(pa);
+    const len = Math.max(Math.abs(l1 - l2) + 1e-3, Math.min(l1 + l2 - 1e-3, d.length()));
+    const dir = d.normalize();
+    let pole = pb.subtract(pa);
+    if (hint) pole.addInPlace(hint.scale(l1));
+    pole.subtractInPlace(dir.scale(Vector3.Dot(pole, dir)));
+    if (pole.lengthSquared() < 1e-8) pole = Vector3.Cross(dir, Vector3.Right());
+    pole.normalize();
+    const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    this.aimBone(A, B, pa.add(dir.scale(x)).add(pole.scale(h)), w);
+    this.aimBone(B, C, pa.add(dir.scale(len)), w);
+  }
+
   /** Turns `bone` (in its parent's frame) so that `tip` moves toward `target`. */
   private aimBone(bone: TransformNode, tip: TransformNode, target: Vector3, w: number): void {
     const parent = bone.parent as TransformNode | null;
@@ -430,11 +454,11 @@ export class Actor {
     bone.rotationQuaternion = r.multiply(bone.rotationQuaternion); // after the animation's rotation
   }
 
-  bendSpine(pitch: number): void {
-    for (const name of ['Spine1', 'Spine2']) {
+  bendSpine(pitch: number, bones = ['Spine1', 'Spine2']): void {
+    for (const name of bones) {
       const n = this.model.nodes.get(name);
       if (!n?.rotationQuaternion) continue;
-      n.rotationQuaternion.multiplyInPlace(Quaternion.RotationAxis(Vector3.Right(), pitch / 2));
+      n.rotationQuaternion.multiplyInPlace(Quaternion.RotationAxis(Vector3.Right(), pitch / bones.length));
     }
   }
 }

@@ -56,6 +56,8 @@ export interface CarType {
   police?: boolean;
   /** Rider pose: seated (default) or standing (scooter). */
   rider?: 'seated' | 'standing';
+  /** Riding pose (model space, glTF): hips on the saddle, hands on the grips, feet on the pedals. */
+  ride?: { saddle?: [number, number, number]; grips: [number, number, number]; pedals?: [number, number, number][]; lean: number };
   /** No nitro (bicycle, scooter). */
   noNitro?: boolean;
   /** Model made of many small parts: merge them (fewer draw calls). */
@@ -97,11 +99,14 @@ export const CARS: Record<string, CarType> = {
     name: 'Vélo', model: 'models/vehicles/bicycle.glb', bike: true, mergeParts: true,
     size: [0.5, 1.05, 1.75], wheelRadius: 0.356, wheelX: 0.12, wheelZ: 0.52, wheelY: 0.356,
     seat: [0, 0.38, -0.22], roof: 9, mass: 95, engineForce: 700, topSpeedKmh: 32, grip: 1.3, noNitro: true,
+    // pedals: offsets from the crank axle (the "crank" node of the model turns with the rear wheel)
+    ride: { saddle: [0, 1.04, -0.32], grips: [0.19, 0.94, 0.53], pedals: [[-0.105, 0.067, 0.171], [0.105, -0.058, -0.164]], lean: 0.6 },
   },
   scooter: {
     name: 'Trottinette', model: 'models/vehicles/scooter.glb', bike: true, rider: 'standing',
     size: [0.45, 1.14, 1.12], wheelRadius: 0.11, wheelX: 0.1, wheelZ: 0.42, wheelY: 0.11,
-    seat: [0, 0.14, -0.08], roof: 9, mass: 90, engineForce: 600, topSpeedKmh: 25, grip: 1.2, noNitro: true,
+    seat: [0, 0.14, 0.02], roof: 9, mass: 90, engineForce: 600, topSpeedKmh: 25, grip: 1.2, noNitro: true,
+    ride: { grips: [0.2, 1.08, 0.4], lean: 0.12 },
   },
   volvo: {
     name: 'Police', model: 'models/vehicles/volvo.glb', police: true,
