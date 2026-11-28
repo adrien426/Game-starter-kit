@@ -90,5 +90,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
   .bm-tip { font-size: 12px; }
   /* in a car: only the brake and the door button */
   body.in-car #touch [data-key="Mouse0"], body.in-car #touch [data-key="KeyC"],
-  body.in-car #touch [data-key="KeyX"], body.in-boat #touch [data-key="ShiftLeft"] { display: none; }
+  body.in-car #touch [data-key="KeyX"], body.in-boat #touch [data-key="ShiftLeft"], body.no-nitro #touch [data-key="ShiftLeft"] { display: none; }
 }
