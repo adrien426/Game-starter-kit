@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-xQ8afqzE.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-PLBmZVik.css">
+  <script type="module" crossorigin src="./assets/index-ZDgOx568.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BTGxXxvx.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -26,6 +26,7 @@
     </div>
     <div id="toast" hidden></div>
     <div id="crosshair" hidden></div>
+    <div id="sight" hidden><i></i></div>
     <div id="hurt"></div>
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div></div>
     <button id="btn-help" aria-label="Aide">?</button>
@@ -103,6 +104,8 @@
       <dt>F (bouton Monter / Sortir)</dt><dd>Monter dans un véhicule ou en sortir, même en roulant (ça fait mal si ça va vite)</dd>
       <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
       <dt>Molette</dt><dd>Zoom caméra</dd>
+      <dt>V / « 🎯 Viser »</dt><dd>Avec une arme à feu : viser à la première personne (petit carré au milieu). Encore une fois pour revenir</dd>
+      <dt>Katana, batte, couteau</dt><dd>Clic / « Coup » : un vrai coup d'épée ou de batte (plusieurs clics : coups dans un sens puis dans l'autre)</dd>
       <dt>M / toucher la mini-carte</dt><dd>Grande carte : touche un endroit pour poser un repère, le GPS trace la route</dd>
     </dl>
     <p>Sur téléphone : joystick à gauche, glisser à droite pour tourner la caméra.</p>
@@ -119,6 +122,7 @@
       <button data-key="ShiftLeft">Sprint</button>
       <button data-key="KeyF">Monter</button>
     </div>
+    <button class="aim-btn" data-key="KeyV">🎯 Viser</button>
   </div>
 
 </body>
