@@ -60,13 +60,10 @@ export class Menus {
     // weapon wheel: one slice per weapon, around a circle
     const ring = $('wheel-ring');
     WEAPONS.forEach((w, i) => {
-      const a = -Math.PI / 2 + (i / WEAPONS.length) * Math.PI * 2;
       const b = document.createElement('button');
       b.className = 'w-item';
       b.dataset.w = String(i);
-      b.style.left = `${50 + Math.cos(a) * 34}%`;
-      b.style.top = `${50 + Math.sin(a) * 34}%`;
-      b.innerHTML = `<span class="w-icon">${w.model ? (w.twoHands ? '︻╦╤─' : '▄︻') : '✊'}</span><b>${w.name}</b><small></small>`;
+      b.innerHTML = `<span class="w-icon">${w.melee ? '🗡' : w.model ? (w.twoHands ? '︻╦╤─' : '▄︻') : '✊'}</span><b>${w.name}</b><small></small>`;
       b.addEventListener('click', () => { this.hovered = i; this.closeWheel(true); });
       ring.appendChild(b);
     });
@@ -137,7 +134,7 @@ export class Menus {
     $('cs-name').textContent = c.name;
     const token = ++this.loadToken;
     $('charsel').classList.add('loading');
-    await this.player.setModel(c.url);
+    await this.player.setModel(c.url, () => token === this.loadToken);
     if (token === this.loadToken) $('charsel').classList.remove('loading');
   }
 
@@ -173,9 +170,19 @@ export class Menus {
     this.wheelOpen = true;
     this.xHeld = 0;
     document.exitPointerLock?.();
+    // only the weapons we have, spread around the circle
+    const owned = this.player.ownedIndexes;
+    const r = owned.length > 6 ? 38 : 34;
     document.querySelectorAll<HTMLElement>('.w-item').forEach((el) => {
       const i = Number(el.dataset.w), w = WEAPONS[i], a = this.player.ammo[i];
-      el.querySelector('small')!.textContent = w.model ? `${a.mag} / ${a.reserve}` : '';
+      const k = owned.indexOf(i);
+      el.hidden = k < 0;
+      if (k < 0) return;
+      const ang = -Math.PI / 2 + (k / owned.length) * Math.PI * 2;
+      el.style.left = `${50 + Math.cos(ang) * r}%`;
+      el.style.top = `${50 + Math.sin(ang) * r}%`;
+      el.classList.toggle('small', owned.length > 6);
+      el.querySelector('small')!.textContent = w.model && !w.melee ? `${a.mag} / ${a.reserve}` : '';
     });
     this.hover(this.player.weaponIndex);
     $('wheel').hidden = false;

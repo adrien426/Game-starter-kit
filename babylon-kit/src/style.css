@@ -101,6 +101,9 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
 #w-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 900; font-size: 18px; text-align: center; width: 40%; }
 .w-item { position: absolute; transform: translate(-50%, -50%); width: 30%; aspect-ratio: 1; border-radius: 50%; border: 0;
   background: #ffffff18; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.w-item.small { width: 24%; }
+.w-item.small b { font-size: 10px; }
+.w-item[hidden] { display: none; }
 .w-item.on { background: #4fc3f7; color: #000; transform: translate(-50%, -50%) scale(1.12); }
 .w-item .w-icon { font-size: 18px; }
 .w-item b { font-size: 12px; }

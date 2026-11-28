@@ -162,6 +162,15 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['bicycle', 27, 7.6, Math.PI / 2],
   ['scooter', 8.4, -42, Math.PI],
   ['scooter', -12, -158, 0], // by the stadium
+  // the showroom: one of each, facing the street
+  ['kia', 49.8, 16.3, Math.PI],
+  ['nsx', 53.6, 16.3, Math.PI],
+  ['ferrari', 57.4, 16.3, Math.PI],
+  ['concept', 61.3, 16.3, Math.PI],
+  ['volvo', 65.2, 16.3, Math.PI],
+  ['h2r', 68.4, 16.3, Math.PI],
+  ['bicycle', 70.6, 16.3, Math.PI],
+  ['scooter', 72.6, 16.3, Math.PI],
 ];
 
 // ---------------------------------------------------------------- sea, helicopter, boat
@@ -178,10 +187,32 @@ export const HELI = {
   spawn: [44, -48, -Math.PI / 2] as [number, number, number],
 };
 
-export const BOAT = {
-  name: 'Vedette', length: 6.6, beam: 2.4, mass: 1100, thrust: 6000, topSpeedKmh: 70,
-  spawn: [134, -17.4, Math.PI / 2] as [number, number, number], // along the pier
+export interface BoatType {
+  name: string;
+  model?: string; // glb (normalized: front +Z, bottom at y = 0); none = the speedboat built in code
+  flip?: boolean; // the model faces -Z
+  length: number; beam: number; height: number;
+  draft: number; // how deep the hull sits in the water (m)
+  mass: number; thrust: number; topSpeedKmh: number;
+  seat: [number, number, number]; // driver's feet (chassis space)
+}
+export const BOATS: Record<string, BoatType> = {
+  vedette: { name: 'Vedette', length: 6.6, beam: 2.4, height: 1.2, draft: 0, mass: 1100, thrust: 6000, topSpeedKmh: 70, seat: [-0.35, 0.3, -0.75] },
+  speedboat1: { name: 'Hors-bord', model: 'models/boats/speedboat1.glb', length: 6.2, beam: 2.0, height: 1.0, draft: 0.35, mass: 900, thrust: 7000, topSpeedKmh: 85, seat: [0.3, 0.25, -0.6] },
+  speedboat2: { name: 'Hors-bord sport', model: 'models/boats/speedboat2.glb', length: 5.6, beam: 1.5, height: 1.03, draft: 0.35, mass: 700, thrust: 6500, topSpeedKmh: 95, seat: [0, 0.25, -0.5] },
+  cruiser: { name: 'Offshore', model: 'models/boats/cruiser.glb', length: 7.5, beam: 2.66, height: 1.75, draft: 0.45, mass: 2200, thrust: 9000, topSpeedKmh: 55, seat: [0, 0.6, -0.8] },
 };
+/** Boats at the marina: [type, x, z, heading]. */
+export const BOAT_SPAWNS: [string, number, number, number][] = [
+  // moored right against the pier (z -24 .. -20) so you can step on board
+  ['vedette', 134, -18.4, Math.PI / 2], // north side
+  ['speedboat1', 146, -18.7, Math.PI / 2],
+  ['cruiser', 127, -25.9, Math.PI / 2], // south side
+  ['speedboat2', 140, -25.4, Math.PI / 2],
+  ['speedboat1', 151, -25.6, Math.PI / 2],
+];
+/** Kept for older code: the first boat type. */
+export const BOAT = { ...BOATS.vedette, spawn: [134, -17.4, Math.PI / 2] as [number, number, number] };
 
 export const PLAYER_SPAWN: [number, number, number] = [11, 0.2, -23];
 
@@ -210,13 +241,23 @@ export interface WeaponDef {
   spread: number; // rad
   length: number; // real length of the model (m)
   twoHands: boolean;
+  melee?: boolean; // held in the hand, hits like a punch (katana)
 }
 
 export const WEAPONS: WeaponDef[] = [
   { id: 'fists', name: 'Poings', model: null, damage: 0, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0, twoHands: false },
   { id: 'pistol', name: 'Pistolet', model: 'models/weapons/deagle.glb', damage: 34, fireRate: 4, auto: false, mag: 7, reserve: 63, range: 120, spread: 0.006, length: 0.27, twoHands: false },
   { id: 'rifle', name: "Fusil d'assaut", model: 'models/weapons/ak.glb', damage: 22, fireRate: 10, auto: true, mag: 30, reserve: 270, range: 200, spread: 0.014, length: 0.88, twoHands: true },
+  // more in the gun shop (armurerie)
+  { id: 'glock', name: 'Glock', model: 'models/weapons/glock.glb', damage: 26, fireRate: 6, auto: false, mag: 17, reserve: 102, range: 100, spread: 0.008, length: 0.19, twoHands: false },
+  { id: 'aug', name: 'AUG', model: 'models/weapons/aug.glb', damage: 24, fireRate: 11, auto: true, mag: 30, reserve: 240, range: 220, spread: 0.01, length: 0.75, twoHands: true },
+  { id: 'm16', name: 'M16', model: 'models/weapons/m16.glb', damage: 27, fireRate: 12, auto: true, mag: 30, reserve: 240, range: 240, spread: 0.009, length: 0.99, twoHands: true },
+  { id: 'minigun', name: 'Minigun', model: 'models/weapons/minigun.glb', damage: 18, fireRate: 25, auto: true, mag: 200, reserve: 800, range: 160, spread: 0.035, length: 1.1, twoHands: true },
+  { id: 'rail', name: 'Railgun', model: 'models/weapons/rail.glb', damage: 250, fireRate: 0.8, auto: false, mag: 5, reserve: 25, range: 400, spread: 0, length: 1.15, twoHands: true },
+  { id: 'katana', name: 'Katana', model: 'models/weapons/katana.glb', damage: 55, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 1.0, twoHands: false, melee: true },
 ];
+/** What the player owns at the start (the rest is in the gun shop). */
+export const STARTING_WEAPONS = ['fists', 'pistol', 'rifle'];
 
 // ---------------------------------------------------------------- NPCs
 // role: 'fighter' fights back with fists, 'shooter' shoots back with a pistol,

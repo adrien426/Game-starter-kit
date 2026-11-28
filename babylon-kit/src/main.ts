@@ -9,9 +9,9 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, shopItems } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -102,7 +102,7 @@ async function main(): Promise<void> {
   const player = await Player.create(scene, shadows, new Vector3(...PLAYER_SPAWN), (t) => progress(t, 0.5), savedChar.url);
   progress('Chargement des voitures…', 0.75);
   const cars: Vehicle[] = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
-  cars.push(await Heli.create(scene, shadows), await Boat.create(scene, shadows));
+  cars.push(await Heli.create(scene, shadows), ...await Promise.all(BOAT_SPAWNS.map(([t, x, z, h]) => Boat.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
   Npc.listen(npcs);
@@ -157,6 +157,7 @@ async function main(): Promise<void> {
 
   const touchUI = matchMedia('(pointer: coarse)').matches;
   let nearVehicle = false;
+  let shopItem = ''; // the weapon on display in front of the player (gun shop)
   const nearestCar = () => {
     let best: Vehicle | null = null, bd = Infinity;
     for (const c of cars) {
@@ -229,6 +230,15 @@ async function main(): Promise<void> {
     } else entryArmed = true;
     // dead in a crash: thrown out of the vehicle
     if (driving && !player.alive) bailOut();
+    // gun shop: standing on a pad in front of a weapon
+    const item = !driving ? shopItems.find((s) => Math.hypot(s.pad.x - player.position.x, s.pad.z - player.position.z) < 0.75) : undefined;
+    shopItem = item?.name ?? '';
+    if (item && wasPressed('KeyF')) {
+      const had = player.owned.has(item.id);
+      player.giveWeapon(item.id);
+      map?.showToast(had ? `${item.name} : munitions pleines` : `${item.name} ajouté !`);
+      clearPressed();
+    }
     if (wasPressed('KeyF')) {
       if (driving) {
         bailOut(); // always possible, even moving (jumping out of a fast vehicle hurts)
@@ -264,6 +274,7 @@ async function main(): Promise<void> {
     hint = driving
       ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
+      : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
     nearVehicle = !!near;
   });
@@ -301,9 +312,9 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const el = driving ? 'Sortir' : 'Monter';
+    const el = driving ? 'Sortir' : shopItem ? 'Prendre' : 'Monter';
     if (enterBtn.textContent !== el) enterBtn.textContent = el;
-    document.body.classList.toggle('no-vehicle', !driving && !nearVehicle);
+    document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 
     const car = driving instanceof Car ? driving : null;
     nitroBox.hidden = !car || !!car.def.noNitro;
@@ -395,7 +406,7 @@ async function main(): Promise<void> {
     healthBar.style.width = `${(player.health / player.maxHealth) * 100}%`;
     healthBar.style.background = player.health < 30 ? '#e53935' : '#66bb6a';
     const w = player.weapon, a = player.ammo[player.weaponIndex];
-    const text = w.model ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
+    const text = w.model && !w.melee ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
     if (weaponBox.textContent !== text) weaponBox.textContent = text;
     cross.hidden = driving !== null || !player.armed || !player.alive;
     weaponBox.hidden = driving !== null;
@@ -431,7 +442,7 @@ async function main(): Promise<void> {
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, items: shopItems, get driving() { return driving; } };
 }
 
 main().catch((e) => {

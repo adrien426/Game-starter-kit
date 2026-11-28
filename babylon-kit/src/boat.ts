@@ -4,9 +4,10 @@
 // sideways, like a keel); the outboard pushes at the stern and the rudder turns.
 import {
   Scene, Vector3, Quaternion, TransformNode, MeshBuilder, ShadowGenerator, PBRMaterial, Color3, Material,
-  PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, PhysicsEngineV2,
+  PhysicsBody, PhysicsMotionType, PhysicsShapeBox, PhysicsShapeContainer, PhysicsEngineV2, LoadAssetContainerAsync, AbstractMesh,
 } from '@babylonjs/core';
-import { BOAT, WATER, NOT_CHARS, PHYSICS } from './config';
+import { BOATS, BoatType, WATER, NOT_CHARS, PHYSICS } from './config';
+const BOAT = BOATS.vedette; // the speedboat built in code
 import { Vehicle, VehicleControls, makeBlocker } from './vehicle';
 
 const UP = new Vector3(0, 1, 0);
@@ -102,6 +103,7 @@ export class Boat implements Vehicle {
   roof = 9;
   camDistance = 10;
   size: [number, number, number] = [BOAT.beam, 1.2, BOAT.length];
+  def: BoatType = BOAT;
   speed = 0;
   steer = 0;
   chassis!: TransformNode;
@@ -110,14 +112,31 @@ export class Boat implements Vehicle {
   private points: Vector3[] = [];
   private com = new Vector3(0, 0.05, -0.2);
 
-  static async create(scene: Scene, shadows: ShadowGenerator | null): Promise<Boat> {
+  static async create(scene: Scene, shadows: ShadowGenerator | null, type = 'vedette', x = 134, z = -17.4, heading = Math.PI / 2): Promise<Boat> {
     const b = new Boat();
-    const [x, z, heading] = BOAT.spawn;
+    const def = BOATS[type];
+    b.def = def; b.name = def.name;
+    b.size = [def.beam, def.height, def.length];
+    b.camDistance = 6 + def.length * 0.6;
     const chassis = new TransformNode('boat', scene);
     chassis.position.set(x, WATER.level + 0.15, z);
     chassis.rotationQuaternion = Quaternion.FromEulerAngles(0, heading, 0);
-    buildBoat(scene, chassis, shadows);
-    const L = BOAT.length, B = BOAT.beam;
+    if (def.model) {
+      // a model from the Drive: bottom of the hull "draft" metres under the waterline
+      const c = await LoadAssetContainerAsync(def.model, scene);
+      const inst = c.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
+      const root = inst.rootNodes[0] as TransformNode;
+      const holder = new TransformNode('boatModel', scene);
+      holder.parent = chassis;
+      holder.position.y = -def.draft - 0.15;
+      if (def.flip) holder.rotation.y = Math.PI;
+      root.parent = holder;
+      root.getChildMeshes(false).forEach((m: AbstractMesh) => {
+        m.receiveShadows = true; m.isPickable = false; shadows?.addShadowCaster(m, false);
+        if (m.material) m.material.backFaceCulling = false;
+      });
+    } else buildBoat(scene, chassis, shadows);
+    const L = def.length, B = def.beam;
     const shapes = () => [
       new PhysicsShapeBox(new Vector3(0, 0.12, -0.25), Quaternion.Identity(), new Vector3(B * 0.9, 0.9, L * 0.82), scene),
       new PhysicsShapeBox(new Vector3(0, 0.45, L * 0.33), Quaternion.Identity(), new Vector3(B * 0.5, 0.6, L * 0.25), scene),
@@ -128,7 +147,7 @@ export class Boat implements Vehicle {
     shape.material = { friction: 0.4, restitution: 0.05 };
     const body = new PhysicsBody(chassis, PhysicsMotionType.DYNAMIC, false, scene);
     body.shape = shape;
-    body.setMassProperties({ mass: BOAT.mass, centerOfMass: b.com });
+    body.setMassProperties({ mass: def.mass, centerOfMass: b.com });
     b.chassis = chassis;
     b.body = body;
     b.blocker = makeBlocker(scene, chassis, shapes());
@@ -156,7 +175,8 @@ export class Boat implements Vehicle {
 
     // buoyancy: floats with the points ~0.3 m under the surface
     const n = this.points.length, g = -PHYSICS.gravity;
-    const k = (BOAT.mass * g) / n / 0.3, c = 2 * 0.5 * Math.sqrt((k * BOAT.mass) / n);
+    const M = this.def.mass;
+    const k = (M * g) / n / 0.3, c = 2 * 0.5 * Math.sqrt((k * M) / n);
     const t = performance.now() / 1000;
     let wet = 0;
     for (const p of this.points) {
@@ -173,7 +193,7 @@ export class Boat implements Vehicle {
     const inWater = wet / n;
 
     // water drag: light forward, strong sideways (keel), damp rotations
-    const drag = fwd.scale(-vF * Math.abs(vF) * 14).add(right.scale(-vS * BOAT.mass * 1.6)).scale(inWater);
+    const drag = fwd.scale(-vF * Math.abs(vF) * 14).add(right.scale(-vS * M * 1.6)).scale(inWater);
     this.body.applyImpulse(drag.scale(dt), com);
     // a wide hull is very stable: pull pitch and roll back toward level (a light bow-up when fast)
     const up = Vector3.TransformNormal(UP, mtx).normalize();
@@ -189,8 +209,8 @@ export class Boat implements Vehicle {
     if (!ctl) return;
     // outboard: thrust at the stern, a bit lower than the centre (the bow rises)
     const throttle = ctl.throttle;
-    const top = BOAT.topSpeedKmh / 3.6;
-    const thrust = throttle * BOAT.thrust * (throttle > 0 ? Math.max(0, 1 - vF / top) : 0.4) * inWater;
+    const top = this.def.topSpeedKmh / 3.6;
+    const thrust = throttle * this.def.thrust * (throttle > 0 ? Math.max(0, 1 - vF / top) : 0.4) * inWater;
     // pushed at the centre of mass height (no nose-up flip), along the water surface
     const push = new Vector3(fwd.x, 0, fwd.z).normalize();
     this.body.applyImpulse(push.scale(thrust * dt), com);
@@ -214,9 +234,9 @@ export class Boat implements Vehicle {
     scene.onAfterPhysicsObservable.addOnce(() => { this.body.disablePreStep = true; });
   }
 
-  seat(): Vector3 { return new Vector3(-0.35, 0.3, -0.75); }
+  seat(): Vector3 { const s = this.def.seat; return new Vector3(s[0], s[1], s[2]); }
 
   exitPoint(): Vector3 {
-    return Vector3.TransformCoordinates(new Vector3(BOAT.beam / 2 + 0.8, 0.4, -0.5), this.chassis.getWorldMatrix());
+    return Vector3.TransformCoordinates(new Vector3(this.def.beam / 2 + 0.8, 0.4, -0.5), this.chassis.getWorldMatrix());
   }
 }
