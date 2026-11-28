@@ -590,6 +590,12 @@ function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
   // pier on wooden posts
   const wood = woodMat();
   boxMinMax('pier', X1 - 10, 0.12, -24, X1 + 42, 0.36, -20, wood, { tile: 3 });
+  // two low steps at the land end: you walk onto the pier, no jump
+  boxMinMax('pierStep', X1 - 11.4, 0, -24, X1 - 10, 0.24, -20, wood, { tile: 3, physics: false });
+  boxMinMax('pierStep', X1 - 12.8, 0, -24, X1 - 11.4, 0.12, -20, wood, { tile: 3, physics: false });
+  // the character controller does not climb box edges well: an invisible ramp under the steps
+  const rampLen = 2.8, ra = Math.atan2(0.36, rampLen);
+  box('pierRamp', new Vector3(Math.hypot(rampLen, 0.36), 0.1, 4), new Vector3(X1 - 10 - rampLen / 2, 0.18 - 0.05 * Math.cos(ra), -22), wood, { rotZ: ra, shadow: false }).isVisible = false;
   MAP.sand.push([X1, -300, X1 + 4, 300]);
   MAP.wood.push([X1 - 10, -24, X1 + 42, -20]);
   MAP.icons.push({ x: X1 + 24, z: -14, label: '⚓', color: '#1e88e5', name: 'Port' });

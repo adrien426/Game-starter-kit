@@ -1,0 +1,20 @@
+import '@babylonjs/loaders/glTF';
+import { Engine, Scene, ArcRotateCamera, HemisphericLight, Vector3, LoadAssetContainerAsync, TransformNode, MeshoptCompression, CubeTexture } from '@babylonjs/core';
+MeshoptCompression.Configuration.decoder.url = new URL('../lib/meshopt_decoder.js', location.href).href;
+const q = new URLSearchParams(location.search);
+const engine = new Engine(document.getElementById('c') as HTMLCanvasElement, true);
+const scene = new Scene(engine);
+scene.environmentTexture = CubeTexture.CreateFromPrefilteredData('../env/environmentSpecular.env', scene);
+new HemisphericLight('h', new Vector3(0, 1, 0), scene);
+const v = q.get('v') ?? 'side';
+const cam = new ArcRotateCamera('c', v === 'side' ? 0 : -Math.PI / 2, v === 'top' ? 0.01 : Math.PI / 2.3, 6, Vector3.Zero(), scene);
+(async () => {
+  const c = await LoadAssetContainerAsync('../' + q.get('m'), scene);
+  c.addAllToScene();
+  const r = c.rootNodes[0] as TransformNode; r.computeWorldMatrix(true);
+  const { min, max } = r.getHierarchyBoundingVectors(true);
+  cam.target = min.add(max).scale(0.5); cam.radius = max.subtract(min).length() * 1.2;
+  (window as any).info = c.meshes.map((m) => `${m.name} ${m.material?.name} verts=${m.getTotalVertices()}`);
+  engine.runRenderLoop(() => scene.render());
+  (window as any).ready = true;
+})();
