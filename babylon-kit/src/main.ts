@@ -269,6 +269,12 @@ async function main(): Promise<void> {
   // upper body follows the aim up / down (after the animations, before the render)
   scene.onAfterAnimationsObservable.add(() => {
     if (player.aimW > 0.05 && !driving) player.bendSpine(-cam.pitch * 0.9 * player.aimW);
+    player.poseArms();
+    for (const n of npcs) {
+      if (!n.gun || !n.alive) continue;
+      if (!n.action) n.pistolArms(n.aimAt, n.aimW);
+      n.placeHeldGun();
+    }
     player.floatOnWater();
     // driver: keep the top of the head under the roof (seat lowered as much as needed)
     if (driving) {

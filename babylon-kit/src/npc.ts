@@ -148,7 +148,7 @@ export class Npc extends Actor {
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
     if (this.airTime > 0.25) return this.anim.play('Falling');
     if (this.state === 'fight' && this.role === 'shooter') {
-      if (hs < 0.4) return this.anim.play('RifleAimingIdle');
+      if (hs < 0.4) return this.anim.play('Idle'); // arms raised in code (pistolArms)
       const f = this.forward, ahead = v.x * f.x + v.z * f.z;
       return this.anim.play(ahead > 0 ? 'Running' : 'JogBack');
     }
@@ -205,9 +205,19 @@ export class Npc extends Actor {
     const aiming = this.state === 'fight' && !this.action;
     this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);
     this.gun.holder.setEnabled(this.alive);
-    if (this.alive) {
+    if (this.alive) this.placeHeldGun();
+  }
+
+  /** Gun in the hand while fighting, in the thigh holster otherwise. */
+  placeHeldGun(): void {
+    if (!this.gun) return;
+    if (this.aimW > 0.3) {
       const pose = this.gunPose(false, this.aimAt, this.aimW);
       placeGun(this.gun, pose.grip, pose.dir);
+    } else {
+      const hip = Vector3.Lerp(this.bonePos('RightUpLeg'), this.bonePos('RightLeg'), 0.3);
+      const right = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      placeGun(this.gun, hip.add(right.scale(0.11)), this.forward.scale(0.15).add(new Vector3(0, -1, 0)).normalize());
     }
   }
 }

@@ -162,7 +162,7 @@ export class Player extends Actor {
     if (this.swimming) return this.anim.play('Swimming', Math.max(0.6, Math.min(1.3, hs / 1.2)));
     if (this.airTime > 0.15) return this.anim.play('Falling');
     if (this.armed && this.aimW > 0.3) {
-      if (hs < 0.4) return this.anim.play(this.weapon.twoHands && this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle');
+      if (hs < 0.4) return this.anim.play(!this.weapon.twoHands ? 'Idle' : this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle'); // pistol: arms in code
       // walk / strafe relative to where the body faces
       const f = this.forward, side = v.x * f.z - v.z * f.x, ahead = v.x * f.x + v.z * f.z;
       if (Math.abs(side) > Math.abs(ahead)) return this.anim.play(side > 0 ? 'StrafeRight' : 'StrafeLeft', clamp(hs / 2, 0.7, 1.4));
@@ -204,6 +204,15 @@ export class Player extends Actor {
   }
 
   /** Every rendered frame: gun in the hand. */
+  /** After the animations: pistol stance, then the gun follows the hand. */
+  poseArms(): void {
+    const g = this.guns[this.weaponIndex];
+    if (!g || this.driving || !this.alive) return;
+    if (!g.def.twoHands) this.pistolArms(this.aimPoint, this.aimW);
+    const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);
+    placeGun(g, pose.grip, pose.dir);
+  }
+
   render(dt = 0): void {
     this.updateWounds(dt);
     this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive));
