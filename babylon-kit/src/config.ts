@@ -1,6 +1,22 @@
 // Every tuning value of the kit lives here.
 
-export const QUALITY = (new URLSearchParams(location.search).get('quality') ?? 'high') as 'low' | 'high';
+/** Player settings kept in the browser (pause menu). */
+export const SETTINGS = {
+  get(key: string, def: string): string { try { return localStorage.getItem('kit-' + key) ?? def; } catch { return def; } },
+  set(key: string, v: string): void { try { localStorage.setItem('kit-' + key, v); } catch { /* private mode */ } },
+};
+
+// ?quality=low in the address wins, else the pause-menu choice
+export const QUALITY = (new URLSearchParams(location.search).get('quality') ?? SETTINGS.get('quality', 'high')) as 'low' | 'high';
+
+/** Characters the player can pick (pause menu / first start). */
+export const CHARACTERS = [
+  { name: 'Adam', url: 'models/characters/adam.glb' },
+  { name: 'James', url: 'models/characters/james.glb' },
+  { name: 'Léa', url: 'models/characters/pnj_femme.glb' },
+  { name: 'Agent', url: 'models/characters/pnj_agent.glb' },
+  { name: 'Soldat', url: 'models/characters/pnj_soldat.glb' },
+];
 
 export const PHYSICS = {
   gravity: -9.81,

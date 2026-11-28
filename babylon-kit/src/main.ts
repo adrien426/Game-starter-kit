@@ -9,10 +9,11 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld, lamps, breakLamp, footballEntry } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
+import { Menus } from './menus';
 import { Player } from './player';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
@@ -97,7 +98,8 @@ async function main(): Promise<void> {
   initCombat(scene);
   progress('Construction de la ville…', 0.2);
   const world = await createWorld(scene, shadows, skybox);
-  const player = await Player.create(scene, shadows, new Vector3(...PLAYER_SPAWN), (t) => progress(t, 0.5));
+  const savedChar = CHARACTERS[Number(SETTINGS.get('character', '0')) || 0] ?? CHARACTERS[0];
+  const player = await Player.create(scene, shadows, new Vector3(...PLAYER_SPAWN), (t) => progress(t, 0.5), savedChar.url);
   progress('Chargement des voitures…', 0.75);
   const cars: Vehicle[] = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
   cars.push(await Heli.create(scene, shadows), await Boat.create(scene, shadows));
@@ -177,6 +179,9 @@ async function main(): Promise<void> {
     }
   };
 
+  // pause menu, character choice, weapon wheel (on foot only for the last two)
+  const menus = new Menus(player, cam.cam, () => !driving && player.alive);
+
   // football: the yellow square by the stadium opens the real Fc27 game
   let entryArmed = true; // must step out of the square before it can start again
   const inEntry = () => !driving && Math.abs(player.position.x - footballEntry.pos.x) < footballEntry.half && Math.abs(player.position.z - footballEntry.pos.z) < footballEntry.half;
@@ -208,7 +213,9 @@ async function main(): Promise<void> {
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
 
-    player.step(dt, cam.yaw, cam.aimOrigin, cam.direction);
+    if (menus.charselOpen) player.move(dt, Vector3.Zero()); // choosing a character: stand still
+    else player.step(dt, cam.yaw, cam.aimOrigin, cam.direction);
+    menus.step(dt);
     for (const n of npcs) n.step(dt, player);
     for (const c of cars) {
       if (c === driving) {
@@ -245,7 +252,9 @@ async function main(): Promise<void> {
     effects.update(dt);
     for (const n of npcs) n.render(dt);
     player.render(dt);
-    if (driving) {
+    if (menus.charselOpen) {
+      menus.renderCharsel(dt);
+    } else if (driving) {
       const t = driving.position.add(new Vector3(0, driving.kind === 'heli' ? 2.5 : 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
@@ -383,13 +392,14 @@ async function main(): Promise<void> {
     map.update(dt, { pos: { x: pos.x, z: pos.z }, heading: driving ? driving.yaw : player.yaw, camYaw: cam.yaw, blips });
   });
   // paused while the big map or a mini-game is open
-  engine.runRenderLoop(() => { if (!mapOpen && !miniGameOpen()) scene.render(); });
+  engine.runRenderLoop(() => { if (!mapOpen && !miniGameOpen() && !menus.paused) scene.render(); });
+  if (menus.firstStart) menus.openCharsel(); // first time: pick a character
 
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; });
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, get driving() { return driving; } };
 }
 
 main().catch((e) => {

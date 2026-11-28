@@ -2,7 +2,7 @@
 // punch combo + kick, aiming over the shoulder, health and respawn.
 import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
 import { PLAYER, WEAPONS, COMBAT, PHYSICS } from './config';
-import { Actor, HitKind, loadCharacter } from './character';
+import { Actor, Animator, HitKind, loadCharacter } from './character';
 import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
@@ -28,14 +28,33 @@ export class Player extends Actor {
   private spawn = new Vector3();
   private wish = new Vector3();
 
-  static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void): Promise<Player> {
+  private shadows: ShadowGenerator | null = null;
+
+  static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void, url = PLAYER.model): Promise<Player> {
     onProgress('Chargement du personnage…');
-    const model = await loadCharacter(scene, shadows, PLAYER.model);
+    const model = await loadCharacter(scene, shadows, url);
     const p = new Player(scene, model, spawn, PLAYER.maxHealth);
+    p.shadows = shadows;
     p.spawn = spawn.clone();
     onProgress('Chargement des armes…');
     p.guns = await Promise.all(WEAPONS.map((w) => (w.model ? makeGun(scene, shadows, w) : Promise.resolve(null))));
     return p;
+  }
+
+  /** Another character (pause menu): new body and animations, same capsule, weapons and health. */
+  async setModel(url: string): Promise<void> {
+    const old = this.model;
+    const m = await loadCharacter(old.body.getScene(), this.shadows, url);
+    m.body.parent = old.body.parent;
+    m.body.position.copyFrom(old.body.position);
+    m.body.rotation.copyFrom(old.body.rotation);
+    for (const g of Object.values(old.groups)) g.dispose();
+    old.body.dispose(false, false); // materials are shared with other copies of the model
+    this.model = m;
+    this.anim = new Animator(m.groups);
+    this.anim.play('Idle');
+    this.wounds = [];
+    this.action = null;
   }
 
   get weapon() { return WEAPONS[this.weaponIndex]; }
@@ -74,7 +93,7 @@ export class Player extends Actor {
 
     // ---- weapons
     for (let i = 0; i < WEAPONS.length; i++) if (wasPressed('Digit' + (i + 1))) this.selectWeapon(i);
-    if (wasPressed('KeyX')) this.selectWeapon(this.weaponIndex + 1);
+    // X: a tap = next weapon, held = weapon wheel (main.ts)
     if (wasPressed('KeyR')) this.reload();
     if (this.reloadT > 0) {
       this.reloadT -= dt;

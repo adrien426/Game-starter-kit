@@ -64,7 +64,50 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 /* mini-game (Fc27) over the city */
 #minigame { position: fixed; inset: 0; z-index: 12; background: #000; }
 #minigame-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
-#help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); z-index: 8;
+/* pause menu, character choice, weapon wheel */
+#btn-pause { pointer-events: auto; position: absolute; right: 60px; top: 10px; width: 40px; height: 40px; border-radius: 50%;
+  border: 0; background: #000a; color: #fff; font-size: 14px; font-weight: 900; letter-spacing: -2px; }
+#pause { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(380px, 92vw); z-index: 11;
+  background: #141b24f2; border-radius: 18px; padding: 18px 20px; box-shadow: 0 10px 40px #000a; display: flex; flex-direction: column; gap: 10px; }
+#pause[hidden] { display: none; }
+#pause h2 { margin: 0 0 4px; font-size: 26px; }
+#pause h3 { margin: 8px 0 0; font-size: 15px; opacity: .75; }
+#pause > button { border: 0; border-radius: 12px; padding: 13px; font-size: 16px; font-weight: 800; color: #fff; background: #ffffff1c; }
+#pause > button.primary { background: #4fc3f7; color: #000; }
+#pause > button:disabled { opacity: .4; }
+#pause .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#pause .seg { display: flex; border-radius: 10px; overflow: hidden; }
+#pause .seg button { border: 0; padding: 9px 14px; font-weight: 700; color: #fff; background: #ffffff1c; }
+#pause .seg button.on { background: #4fc3f7; color: #000; }
+#pause input[type=range] { width: 55%; }
+
+#charsel { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 11; display: flex; flex-direction: column;
+  align-items: center; gap: 12px; pointer-events: none; }
+#charsel[hidden] { display: none; }
+#charsel > * { pointer-events: auto; }
+.cs-title { font-size: 22px; font-weight: 900; text-shadow: 0 2px 6px #000; }
+.cs-bar { display: flex; align-items: center; gap: 14px; background: #000b; border-radius: 16px; padding: 8px; }
+.cs-bar button { width: 56px; height: 56px; border: 0; border-radius: 12px; background: #ffffff22; color: #fff; font-size: 22px; }
+.cs-bar b { min-width: 120px; text-align: center; font-size: 22px; }
+#charsel.loading .cs-bar b { opacity: .5; }
+#cs-ok { border: 0; border-radius: 14px; padding: 14px 44px; font-size: 18px; font-weight: 900; background: #4fc3f7; color: #000; }
+body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
+
+#wheel { position: fixed; inset: 0; z-index: 11; background: radial-gradient(circle, #0006, #000b); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; touch-action: none; }
+#wheel[hidden] { display: none; }
+#wheel-ring { position: relative; width: min(330px, 84vw); height: min(330px, 84vw); border-radius: 50%; background: #0009;
+  border: 3px solid #ffffff30; }
+#w-label { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-weight: 900; font-size: 18px; text-align: center; width: 40%; }
+.w-item { position: absolute; transform: translate(-50%, -50%); width: 30%; aspect-ratio: 1; border-radius: 50%; border: 0;
+  background: #ffffff18; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.w-item.on { background: #4fc3f7; color: #000; transform: translate(-50%, -50%) scale(1.12); }
+.w-item .w-icon { font-size: 18px; }
+.w-item b { font-size: 12px; }
+.w-item small { font-size: 11px; opacity: .8; }
+.w-tip { margin-top: 16px; opacity: .8; text-align: center; padding: 0 16px; }
+
+#help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); z-index: 13;
   background: #141b24f2; border-radius: 16px; padding: 18px 22px; box-shadow: 0 10px 40px #0008; }
 #help h2 { margin: 0 0 10px; }
 #help dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 10px; }

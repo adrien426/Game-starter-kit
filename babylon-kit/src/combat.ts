@@ -4,7 +4,7 @@ import {
   Scene, Vector3, Color3, Color4, MeshBuilder, Mesh, StandardMaterial, ParticleSystem, DynamicTexture,
   PointLight, PhysicsRaycastResult, PhysicsEngineV2, PhysicsMotionType,
 } from '@babylonjs/core';
-import { COMBAT, NOT_CHARS } from './config';
+import { COMBAT, NOT_CHARS, SETTINGS } from './config';
 import type { Actor, HitKind } from './character';
 
 export interface Damageable extends Actor {
@@ -234,7 +234,11 @@ function noiseBuffer(a: AudioContext, dur: number): AudioBuffer {
   for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2);
   return b;
 }
+/** Sound on / off (pause menu). */
+export const audioState = { muted: SETTINGS.get('sound', 'on') === 'off' };
+
 function play(dur: number, freq: number, gain: number, type: BiquadFilterType = 'lowpass'): void {
+  if (audioState.muted) return;
   const a = audio();
   if (!a) return;
   const src = a.createBufferSource();
