@@ -4,7 +4,7 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, AnimationGroup, AssetContainer, LoadAssetContainerAsync,
   ShadowGenerator, PhysicsCharacterController, CharacterSupportedState, AbstractMesh, Node,
-  PBRMaterial, DynamicTexture, MeshUVSpaceRenderer,
+  PBRMaterial, DynamicTexture, MeshUVSpaceRenderer, Material,
 } from '@babylonjs/core';
 import { effects } from './combat';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
@@ -42,6 +42,14 @@ export async function loadCharacter(scene: Scene, shadows: ShadowGenerator | nul
     if (m.getTotalVertices() > 0) meshes.push(m);
     m.receiveShadows = true;
     m.alwaysSelectAsActiveMesh = true; // skinned meshes have stale bounds
+    // Some models (James) export the skin as "blend": badly sorted, the face looked see-through
+    // when turning. Draw it opaque; the holes of the texture (lashes, hair) are cut out.
+    const mat = m.material as PBRMaterial | null;
+    if (mat && (mat.transparencyMode === Material.MATERIAL_ALPHABLEND || mat.needAlphaBlending?.())) {
+      mat.transparencyMode = mat.albedoTexture ? Material.MATERIAL_ALPHATEST : Material.MATERIAL_OPAQUE;
+      mat.alphaCutOff = 0.5;
+      mat.forceDepthWrite = true;
+    }
     shadows?.addShadowCaster(m, false);
   });
 
@@ -125,6 +133,21 @@ const WOUND_BONES: [string, string, number][] = [
   ['LeftUpLeg', 'LeftLeg', 0.085], ['LeftLeg', 'LeftFoot', 0.06],
   ['RightUpLeg', 'RightLeg', 0.085], ['RightLeg', 'RightFoot', 0.06],
 ];
+/** Distance along a ray (o + d*t, t <= maxT) to a capsule (segment p0-p1, radius r); -1 if missed. */
+export function raySegment(o: Vector3, d: Vector3, maxT: number, p0: Vector3, p1: Vector3, r: number): number {
+  const u = d.scale(maxT), v = p1.subtract(p0), w = o.subtract(p0);
+  const A = Vector3.Dot(u, u), B = Vector3.Dot(u, v), C = Math.max(1e-9, Vector3.Dot(v, v)), D = Vector3.Dot(u, w), E = Vector3.Dot(v, w);
+  const den = A * C - B * B;
+  let s = den > 1e-9 ? (B * E - C * D) / den : 0;
+  s = Math.max(0, Math.min(1, s));
+  let t = (B * s + E) / C;
+  t = Math.max(0, Math.min(1, t));
+  s = Math.max(0, Math.min(1, (B * t - D) / A));
+  const dist = Vector3.Distance(o.add(u.scale(s)), p0.add(v.scale(t)));
+  if (dist > r) return -1;
+  return Math.max(0, s * maxT - Math.sqrt(r * r - dist * dist));
+}
+
 let bloodTex: DynamicTexture | null = null;
 
 /** Blood splatter drawn once: dark wet centre, irregular edge, droplets. */
@@ -200,12 +223,27 @@ export class Actor {
   get forward(): Vector3 { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
   /** Damage of a bullet per body part, for a "normal" gun (x weapon power). NPCs: head and heart kill at once. */
-  zoneDamage: Record<HitZone, number> = { head: 999, heart: 999, lungs: 20, belly: 27, arm: 9, leg: 7 };
+  zoneDamage: Record<HitZone, number> = { head: 999, heart: 999, lungs: 34, belly: 30, arm: 12, leg: 10 };
   /** Bleeding (health per second), e.g. after a bullet in the lungs. */
   bleed = 0;
 
-  /** Which body part a bullet hit: head, heart, lungs, belly, arm or leg. */
-  hitZone(p: Vector3): HitZone {
+  /**
+   * Where a ray (bullet) first touches the body itself: each bone is a capsule as thick as
+   * that part of the body (head, neck, chest, arms, legs). -1: it goes past (between the
+   * legs, beside the arm...). The big physics capsule is only used to know if it is worth testing.
+   */
+  rayBody(o: Vector3, d: Vector3, maxT: number): number {
+    let best = -1;
+    for (const [a, b, r] of WOUND_BONES) {
+      if (!this.model.nodes.has(a) || !this.model.nodes.has(b)) continue;
+      const t = raySegment(o, d, maxT, this.bonePos(a), this.bonePos(b), r * 1.15); // + clothes
+      if (t >= 0 && (best < 0 || t < best)) best = t;
+    }
+    return best;
+  }
+
+  /** Which body part a bullet hit: head, heart, lungs, belly, arm or leg (dir: the bullet's path, for the heart). */
+  hitZone(p: Vector3, dir?: Vector3): HitZone {
     let best = '', bd = Infinity;
     for (const [a, b, r] of WOUND_BONES) {
       const pa = this.bonePos(a), pb = this.bonePos(b), ab = pb.subtract(pa);
@@ -217,22 +255,27 @@ export class Actor {
     if (/Arm/.test(best)) return 'arm';
     if (/Leg/.test(best)) return 'leg';
     if (best === 'Spine2' || best === 'Spine1') {
-      // the heart: a little left of the breastbone, at the front of the chest
+      // the heart: a little left of the breastbone, inside the chest. The bullet goes through
+      // the body: it hits the heart if its path passes close to it (from the front or the back)
       const right = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      const heart = Vector3.Lerp(this.bonePos('Spine1'), this.bonePos('Spine2'), 0.7).subtract(right.scale(0.05)).add(this.forward.scale(0.06));
-      return Vector3.Distance(p, heart) < 0.1 ? 'heart' : 'lungs';
+      const heart = Vector3.Lerp(this.bonePos('Spine1'), this.bonePos('Spine2'), 0.55).subtract(right.scale(0.04)).add(this.forward.scale(0.04));
+      const toH = heart.subtract(p);
+      const miss = dir ? toH.subtract(dir.scale(Vector3.Dot(toH, dir))).length() : toH.length() - 0.08;
+      return miss < 0.065 ? 'heart' : 'lungs';
     }
     return 'belly';
   }
 
   /** A bullet: damage from the body part and the gun's power; the lungs keep bleeding. */
-  bulletHit(p: Vector3, gunDamage: number): number {
-    const zone = this.hitZone(p);
-    if (zone === 'lungs') this.bleed = Math.min(this.bleed + 2.5, 6);
-    if (zone === 'belly') this.bleed = Math.min(this.bleed + 0.6, 6);
+  bulletHit(p: Vector3, gunDamage: number, dir?: Vector3): number {
+    const zone = this.hitZone(p, dir);
+    this.lastZone = zone;
+    if (zone === 'lungs') this.bleed = Math.min(this.bleed + 4, 10);
+    if (zone === 'belly') this.bleed = Math.min(this.bleed + 1, 10);
     const power = Math.max(0.45, Math.min(2.2, gunDamage / 30)); // pistol ~1, sniper 2.2, a shotgun pellet ~0.5
     return this.zoneDamage[zone] * (this.zoneDamage[zone] >= 999 ? 1 : power);
   }
+  lastZone: HitZone | null = null;
 
   /** Damage taken (overridden by the player and the NPCs). */
   hit(_damage: number, _dir: Vector3, _kind: HitKind, _from: Actor | null, _point?: Vector3): void {}

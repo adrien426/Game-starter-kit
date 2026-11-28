@@ -55,7 +55,8 @@ export function castShot(o: Vector3, d: Vector3, range: number, ignore: Actor | 
   let actor: Damageable | null = null;
   for (const a of actors) {
     if (a === ignore || !a.alive || !a.enabled) continue;
-    const t = rayCapsule(o, d, dist, a);
+    if (rayCapsule(o, d, dist, a) < 0) continue; // nowhere near
+    const t = a.rayBody(o, d, dist); // the body itself (skeleton)
     if (t >= 0 && t < dist) { dist = t; actor = a; }
   }
   return { point: o.add(d.scale(dist)), actor, dist };
@@ -76,7 +77,7 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   noise(muzzle, shooter);
   if (res.actor) {
     res.actor.addWound(res.point);
-    res.actor.hit(res.actor.bulletHit(res.point, damage), d, 'bullet', shooter, res.point); // head / heart kill, legs barely
+    res.actor.hit(res.actor.bulletHit(res.point, damage, d), d, 'bullet', shooter, res.point); // head / heart kill, legs barely
     effects.burst(res.point, 'blood');
   } else if (res.dist < range) {
     effects.burst(res.point, 'spark');
@@ -92,25 +93,26 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
 
 /** Punch / kick in front of the attacker. Returns true if something was hit. */
 /** only: if set, nobody else can be hit (NPCs never hit each other). */
-export function meleeHit(attacker: Actor, damage: number, low: boolean, only: Actor | null = null): boolean {
-  const center = attacker.feet.add(new Vector3(0, low ? 0.8 : 1.3, 0)).add(attacker.forward.scale(COMBAT.punchRange * 0.6));
+export function meleeHit(attacker: Actor, damage: number, low: boolean, only: Actor | null = null, range = COMBAT.punchRange, blade = false): boolean {
+  const center = attacker.feet.add(new Vector3(0, low ? 0.8 : 1.3, 0)).add(attacker.forward.scale(range * 0.6));
   let touched = false;
   for (const a of actors) {
     if (a === attacker || !a.alive || !a.enabled || (only && a !== only)) continue;
     const p = a.feet;
     const dy = center.y - p.y;
     const flat = Math.hypot(center.x - p.x, center.z - p.z);
-    if (dy > -0.2 && dy < a.height + 0.2 && flat < a.radius + 0.6) {
+    if (dy > -0.2 && dy < a.height + 0.2 && flat < a.radius + 0.6 + (range - COMBAT.punchRange) * 0.6) {
       const dir = attacker.forward;
       a.hit(damage, dir, 'melee', attacker);
-      effects.burst(center, damage > 25 ? 'blood' : 'dust');
+      if (blade) { a.addWound(a.bonePos('Spine2').add(dir.scale(-0.12))); a.bleed = Math.min(a.bleed + 2, 10); } // a cut bleeds
+      effects.burst(center, damage > 25 || blade ? 'blood' : 'dust');
       touched = true;
     }
   }
   // dynamic boxes
   const engine = scene.getPhysicsEngine() as PhysicsEngineV2;
   const from = attacker.feet.add(new Vector3(0, low ? 0.6 : 1.2, 0));
-  engine.raycastToRef(from, from.add(attacker.forward.scale(COMBAT.punchRange)), ray, { collideWith: NOT_CHARS });
+  engine.raycastToRef(from, from.add(attacker.forward.scale(range)), ray, { collideWith: NOT_CHARS });
   if (ray.hasHit && ray.body && ray.body.getMotionType() === PhysicsMotionType.DYNAMIC) {
     ray.body.applyImpulse(attacker.forward.add(new Vector3(0, 0.3, 0)).scale(damage * 4), ray.hitPointWorld);
     touched = true;
