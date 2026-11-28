@@ -199,12 +199,12 @@ export interface BoatType {
 }
 export const BOATS: Record<string, BoatType> = {
   vedette: { name: 'Vedette', length: 6.6, beam: 2.4, height: 1.2, draft: 0, mass: 1100, thrust: 6000, topSpeedKmh: 70, seat: [-0.35, 0.3, -0.75] },
-  speedboat1: { name: 'Hors-bord', model: 'models/boats/speedboat1.glb', length: 6.2, beam: 2.0, height: 1.0, draft: 0.35, mass: 900, thrust: 7000, topSpeedKmh: 85, seat: [0.3, 0.25, -0.6] },
-  speedboat2: { name: 'Hors-bord sport', model: 'models/boats/speedboat2.glb', length: 5.6, beam: 1.5, height: 1.03, draft: 0.35, mass: 700, thrust: 6500, topSpeedKmh: 95, seat: [0, 0.25, -0.5] },
-  jetski_kawa: { name: 'Jet-ski Kawasaki', model: 'models/boats/jetski_kawa.glb', length: 3.3, beam: 1.3, height: 1.2, draft: 0.3, mass: 380, thrust: 4200, topSpeedKmh: 95, seat: [0, 0.18, -0.35], handlebar: true },
-  jetski_rwb: { name: 'Jet-ski', model: 'models/boats/jetski_rwb.glb', length: 3.2, beam: 1.2, height: 1.15, draft: 0.3, mass: 360, thrust: 4000, topSpeedKmh: 90, seat: [0, 0.18, -0.3], handlebar: true },
-  jetski_red: { name: 'Jet-ski rouge', model: 'models/boats/jetski_red.glb', length: 3.3, beam: 1.2, height: 1.1, draft: 0.3, mass: 370, thrust: 4100, topSpeedKmh: 92, seat: [0, 0.15, -0.35], handlebar: true },
-  cruiser: { name: 'Offshore', model: 'models/boats/cruiser.glb', length: 7.5, beam: 2.66, height: 1.75, draft: 0.45, mass: 2200, thrust: 9000, topSpeedKmh: 55, seat: [0, 0.6, -0.8] },
+  speedboat1: { name: 'Hors-bord', model: 'models/boats/speedboat1.glb', length: 6.2, beam: 2.0, height: 1.0, draft: 0.18, mass: 900, thrust: 7000, topSpeedKmh: 85, seat: [0.3, 0.25, -0.6] },
+  speedboat2: { name: 'Hors-bord sport', model: 'models/boats/speedboat2.glb', length: 5.6, beam: 1.5, height: 1.03, draft: 0.18, mass: 700, thrust: 6500, topSpeedKmh: 95, seat: [0, 0.25, -0.5] },
+  jetski_kawa: { name: 'Jet-ski Kawasaki', model: 'models/boats/jetski_kawa.glb', length: 3.3, beam: 1.3, height: 1.2, draft: 0.1, mass: 380, thrust: 4200, topSpeedKmh: 95, seat: [0, 0.18, -0.35], handlebar: true },
+  jetski_rwb: { name: 'Jet-ski', model: 'models/boats/jetski_rwb.glb', length: 3.2, beam: 1.2, height: 1.15, draft: 0.1, mass: 360, thrust: 4000, topSpeedKmh: 90, seat: [0, 0.18, -0.3], handlebar: true },
+  jetski_red: { name: 'Jet-ski rouge', model: 'models/boats/jetski_red.glb', length: 3.3, beam: 1.2, height: 1.1, draft: 0.1, mass: 370, thrust: 4100, topSpeedKmh: 92, seat: [0, 0.15, -0.35], handlebar: true },
+  cruiser: { name: 'Offshore', model: 'models/boats/cruiser.glb', length: 7.5, beam: 2.66, height: 1.75, draft: 0.22, mass: 2200, thrust: 9000, topSpeedKmh: 55, seat: [0, 0.6, -0.8] },
 };
 /** Boats at the marina: [type, x, z, heading]. */
 export const BOAT_SPAWNS: [string, number, number, number][] = [

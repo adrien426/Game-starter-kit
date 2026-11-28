@@ -29,7 +29,8 @@ export class Player extends Actor {
   private wish = new Vector3();
 
   private shadows: ShadowGenerator | null = null;
-  headshotFactor = 2; // the player survives a headshot (badly hurt)
+  // the player is tougher than the NPCs (else the game is over too fast): a headshot hurts a lot but does not kill
+  zoneDamage = { head: 45, heart: 35, lungs: 14, belly: 16, arm: 6, leg: 5 };
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void, url = PLAYER.model): Promise<Player> {
     onProgress('Chargement du personnage…');
@@ -113,6 +114,7 @@ export class Player extends Actor {
       if (this.deadT > 4) this.respawn();
       return;
     }
+    this.bleed = Math.max(0, this.bleed - dt * 0.2); // the player's wounds stop bleeding after a while
     if (this.hurtT > PLAYER.regenDelay) this.health = Math.min(this.maxHealth, this.health + PLAYER.regenRate * dt);
 
     // ---- weapons
@@ -238,7 +240,7 @@ export class Player extends Actor {
     this.hurtT = 0;
     this.events.onHurt?.();
     sfx.hurt();
-    if (kind !== 'bullet' && kind !== 'fall') this.push(dir.scale(kind === 'car' ? 8 : COMBAT.meleeKnockback).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
+    if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 8 : COMBAT.meleeKnockback).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
     if (this.health <= 0) {
       this.deadT = 0;
       this.startAction('Dying', { hold: true, lockMove: true });
@@ -257,6 +259,7 @@ export class Player extends Actor {
     this.velocity.setAll(0);
     this.ammo = WEAPONS.map((w) => ({ mag: w.mag, reserve: w.reserve }));
     this.clearWounds();
+    this.bleed = 0;
     this.anim.play('Idle');
   }
 

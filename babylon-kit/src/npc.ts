@@ -161,7 +161,7 @@ export class Npc extends Actor {
     if (!this.alive) return;
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
-    if (kind !== 'bullet' && kind !== 'fall') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
+    if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
     if (this.health <= 0) return this.die();
     if (kind !== 'bullet' || damage >= 20 || Math.random() < 0.5) {
       this.startAction(Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit', { speed: 1.5, dur: 0.5, lockMove: true });
@@ -191,6 +191,7 @@ export class Npc extends Actor {
     this.goal = null;
     this.enabled = true;
     this.clearWounds();
+    this.bleed = 0;
     this.cc.setPosition(this.home.add(new Vector3(0, PLAYER.height / 2 + 0.3, 0)));
     this.cc.setVelocity(Vector3.Zero());
     this.syncBody();
