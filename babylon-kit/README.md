@@ -47,7 +47,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | F | monter / descendre de voiture |
 | Molette | zoom |
 | Maj (en voiture / moto) | nitro |
-| Stade (⚽ sur la carte) | entrer dans le carré jaune lance un match de foot 5 contre 5 : clic / E tirer (garder appuyé = plus fort), C passe, Espace tacle, Maj sprint, bouton « Quitter le match » |
+| Stade (⚽ sur la carte) | entrer dans le carré jaune ouvre le vrai jeu de foot Fc27 par-dessus la ville (bouton « Retour à la ville ») |
 | Garage (G sur la carte) | s'y arrêter répare la voiture (bosses, fumée) |
 | M / toucher la mini-carte | grande carte : toucher pour poser un repère, le GPS trace la route |
 
@@ -79,7 +79,7 @@ src/heli.ts      hélicoptère (vol arcade sur un corps Havok)
 src/boat.ts      vedette construite en code, flottaison
 src/camera.ts    caméra 3e personne qui ne traverse pas les murs
 src/input.ts     clavier, souris, tactile
-src/football.ts  mode foot : stade, ballon Havok, dribble, passes, tirs, gardiens, IA des équipes, score et chrono
+src/minigame.ts  mini-jeux plein écran par-dessus la ville (Fc27 au stade), ville en pause
 src/minimap.ts   mini-carte, grande carte (doigt / souris), repère, GPS (plus court chemin sur MAP.lanes)
 public/          modèles .glb, textures, environnement, décodeur meshopt (tout est local)
 ```

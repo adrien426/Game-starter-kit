@@ -853,7 +853,7 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
       if (footballEntry.mesh) {
         const m = footballEntry.mesh.material as StandardMaterial;
         m.alpha = 0.55 + 0.25 * Math.sin(performance.now() / 300);
-        if (Vector3.Distance(playerPos, footballEntry.pos) < 12) world.hint = 'Stade : entre dans le carré jaune pour jouer un match';
+        if (Vector3.Distance(playerPos, footballEntry.pos) < 12) world.hint = 'Stade : entre dans le carré jaune pour jouer à Fc27';
       }
       // sliding doors open when someone comes close
       for (const sd of slidingDoors) {

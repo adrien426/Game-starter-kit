@@ -9,10 +9,10 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld, lamps, breakLamp, footballEntry } from './world';
-import { Match } from './football';
+import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Player } from './player';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
@@ -177,23 +177,22 @@ async function main(): Promise<void> {
     }
   };
 
-  // football: the yellow square by the stadium starts a match
-  const match = new Match(scene, shadows, player, cam.cam);
+  // football: the yellow square by the stadium opens the real Fc27 game
   let entryArmed = true; // must step out of the square before it can start again
   const inEntry = () => !driving && Math.abs(player.position.x - footballEntry.pos.x) < footballEntry.half && Math.abs(player.position.z - footballEntry.pos.z) < footballEntry.half;
 
   scene.onBeforeStepObservable.add(() => {
     const dt = PHYSICS.step;
-    if (match.active) {
-      match.step(dt);
-      for (const n of npcs) n.step(dt, player);
-      for (const c of cars) c.step(dt, null, physics);
-      world.update(dt, player.position);
-      hint = '';
-      return;
-    }
     if (inEntry()) {
-      if (entryArmed) { entryArmed = false; hint = 'Chargement du match…'; match.start().catch((e) => console.error(e)); }
+      if (entryArmed) {
+        entryArmed = false;
+        // step out of the square, so coming back does not restart it
+        player.cc.setPosition(new Vector3(FOOTBALL.entry[0] + 5, 1.1, FOOTBALL.entry[1]));
+        player.cc.setVelocity(Vector3.Zero());
+        player.velocity.setAll(0);
+        clearPressed();
+        openMiniGame(FOOTBALL.gameUrl, () => clearPressed());
+      }
     } else entryArmed = true;
     if (wasPressed('KeyF')) {
       if (driving) {
@@ -237,7 +236,6 @@ async function main(): Promise<void> {
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
   const fireBtn = document.querySelector('#touch [data-key="Mouse0"]') as HTMLElement;
-  const kickBtn = document.querySelector('#touch [data-key="KeyC"]') as HTMLElement;
   const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0;
@@ -247,9 +245,7 @@ async function main(): Promise<void> {
     effects.update(dt);
     for (const n of npcs) n.render(dt);
     player.render(dt);
-    if (match.active) {
-      match.render(dt);
-    } else if (driving) {
+    if (driving) {
       const t = driving.position.add(new Vector3(0, driving.kind === 'heli' ? 2.5 : 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
@@ -261,14 +257,13 @@ async function main(): Promise<void> {
     if (document.body.classList.contains('in-car') !== !!driving) {
       document.body.classList.toggle('in-car', !!driving);
     }
-    const jl = match.active ? 'Tacle' : !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
+    const jl = !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
     const sl = driving?.kind === 'heli' ? 'Desc.' : driving ? 'Nitro' : 'Sprint';
     if (jumpBtn.textContent !== jl) jumpBtn.textContent = jl;
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
-    const fl = match.active ? 'Tir' : player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
+    const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const kl = match.active ? 'Passe' : 'Pied';
-    if (kickBtn.textContent !== kl) kickBtn.textContent = kl;
+
     const car = driving instanceof Car ? driving : null;
     nitroBox.hidden = !car;
     if (car) {
@@ -334,8 +329,9 @@ async function main(): Promise<void> {
   $('hud').hidden = false;
   // map: the game pauses while the big map is open
   map = new MapUI();
-  let paused = false;
-  map.onToggle = (open) => { paused = open; if (!open) clearPressed(); };
+  let mapOpen = false;
+  map.onToggle = (open) => { mapOpen = open; if (!open) clearPressed(); };
+  initMiniGame();
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
     const blips: Blip[] = [];
@@ -344,13 +340,14 @@ async function main(): Promise<void> {
     const pos = driving ? driving.position : player.position;
     map.update(dt, { pos: { x: pos.x, z: pos.z }, heading: driving ? driving.yaw : player.yaw, camYaw: cam.yaw, blips });
   });
-  engine.runRenderLoop(() => { if (!paused) scene.render(); });
+  // paused while the big map or a mini-game is open
+  engine.runRenderLoop(() => { if (!mapOpen && !miniGameOpen()) scene.render(); });
 
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; });
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });
 
   // test hooks
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, match, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, get driving() { return driving; } };
 }
 
 main().catch((e) => {

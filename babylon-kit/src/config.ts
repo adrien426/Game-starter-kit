@@ -196,19 +196,12 @@ export const FALL = { safeSpeed: 9, damagePerMs: 12 };
 /** Nitro (Shift in a car or on the bike): more power and a higher top speed while the tank lasts. */
 export const NITRO = { force: 1.8, topSpeed: 1.3, burn: 0.25, refill: 0.08 }; // tank 0..1, per second
 
-/** Football stadium (south-west of the spawn) and the match. Pitch long axis = X. */
+/** Football stadium (south-west of the spawn): its yellow square opens the Fc27 game. Pitch long axis = X. */
 export const FOOTBALL = {
   center: [-160, -165] as [number, number],
   pitch: [105, 68] as [number, number],
   outer: [-292, -260, -24, -70] as [number, number, number, number], // stadium walls: x0, z0, x1, z1
   entry: [-18.5, -165] as [number, number], // yellow square, by the road
   goal: { width: 7.32, height: 2.44, depth: 2 },
-  matchSeconds: 180,
-  ball: { radius: 0.11, mass: 0.43 },
-  run: 5.6, sprint: 7.6, // m/s
-  passSpeed: 15, shotSpeed: [16, 29] as [number, number], // shot: tap .. full charge
-  teams: [
-    { name: 'Toi', shirt: '#1e5bd8', shorts: '#ffffff', socks: '#1e5bd8' },
-    { name: 'Rouges', shirt: '#d8262b', shorts: '#1a1a1a', socks: '#d8262b' },
-  ],
+  gameUrl: 'https://adrien426.github.io/Fc27/', // the real football game, full screen over the city
 };
