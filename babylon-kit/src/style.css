@@ -64,10 +64,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 /* mini-game (Fc27) over the city */
 #minigame { position: fixed; inset: 0; z-index: 12; background: #000; }
 #minigame-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
-#minigame-quit { position: absolute; right: 8px; top: 190px; /* free spot under Fc27's buttons and mini-map */
-  border: 0; border-radius: 12px; padding: 8px 14px; background: #e53935dd; color: #fff; font-weight: 800; font-size: 13px;
-  box-shadow: 0 3px 10px #0008; cursor: pointer; }
-
 #help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); z-index: 8;
   background: #141b24f2; border-radius: 16px; padding: 18px 22px; box-shadow: 0 10px 40px #0008; }
 #help h2 { margin: 0 0 10px; }
