@@ -47,7 +47,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | F | monter / descendre de voiture |
 | Molette | zoom |
 | Maj (en voiture / moto) | nitro |
-| Stade (⚽ sur la carte) | entrer dans le carré jaune ouvre le vrai jeu de foot Fc27 par-dessus la ville (bouton « Retour à la ville ») |
+| Stade (⚽ sur la carte) | entrer dans le carré jaune lance directement un match de Fc27 (copie dans public/fc27, sans menus ni multijoueur ; « Retour à la ville » à la fin ou dans la pause) (bouton « Retour à la ville ») |
 | Garage (G sur la carte) | s'y arrêter répare la voiture (bosses, fumée) |
 | M / toucher la mini-carte | grande carte : toucher pour poser un repère, le GPS trace la route |
 

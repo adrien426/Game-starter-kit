@@ -32,4 +32,6 @@ export function closeMiniGame(): void {
 
 export function initMiniGame(): void {
   document.getElementById('minigame-quit')!.addEventListener('click', closeMiniGame);
+  // the game's own "Retour à la ville" buttons (end of the match, pause)
+  addEventListener('message', (e) => { if (e.data === 'kit:quit') closeMiniGame(); });
 }
