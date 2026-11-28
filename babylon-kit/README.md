@@ -47,6 +47,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | F | monter / descendre de voiture |
 | Molette | zoom |
 | Maj (en voiture / moto) | nitro |
+| Stade (⚽ sur la carte) | entrer dans le carré jaune lance directement un match de Fc27 (copie dans public/fc27, sans menus ni multijoueur ; « Retour à la ville » à la fin ou dans la pause) (bouton « Retour à la ville ») |
 | Garage (G sur la carte) | s'y arrêter répare la voiture (bosses, fumée) |
 | M / toucher la mini-carte | grande carte : toucher pour poser un repère, le GPS trace la route |
 
@@ -78,6 +79,7 @@ src/heli.ts      hélicoptère (vol arcade sur un corps Havok)
 src/boat.ts      vedette construite en code, flottaison
 src/camera.ts    caméra 3e personne qui ne traverse pas les murs
 src/input.ts     clavier, souris, tactile
+src/minigame.ts  mini-jeux plein écran par-dessus la ville (Fc27 au stade), ville en pause
 src/minimap.ts   mini-carte, grande carte (doigt / souris), repère, GPS (plus court chemin sur MAP.lanes)
 public/          modèles .glb, textures, environnement, décodeur meshopt (tout est local)
 ```

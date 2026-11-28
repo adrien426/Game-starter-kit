@@ -29,7 +29,7 @@ export interface CharacterModel {
 }
 
 /** Loads (or clones) a character and binds the animation library to its bones. */
-export async function loadCharacter(scene: Scene, shadows: ShadowGenerator | null, url: string): Promise<CharacterModel> {
+export async function loadCharacter(scene: Scene, shadows: ShadowGenerator | null, url: string, only?: string[]): Promise<CharacterModel> {
   const [c, lib] = await Promise.all([load(scene, url), load(scene, ANIMATIONS_URL)]);
   const inst = c.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
   const root = inst.rootNodes[0] as TransformNode;
@@ -48,6 +48,7 @@ export async function loadCharacter(scene: Scene, shadows: ShadowGenerator | nul
   const restY = nodes.get('Hips')?.position.y ?? 1;
   const groups: Record<string, AnimationGroup> = {};
   for (const g of lib.animationGroups) {
+    if (only && !only.includes(g.name)) continue; // footballers need only a few clips
     const ag = g.clone(g.name, (t: { name: string }) => nodes.get(t.name) ?? t, true, true);
     for (const ta of ag.targetedAnimations) {
       // the library stores the hips height normalized (1 = rest height)
@@ -194,7 +195,7 @@ export class Actor {
   }
 
   get alive(): boolean { return this.health > 0; }
-  get feet(): Vector3 { return this.model.body.getAbsolutePosition(); }
+  get feet(): Vector3 { this.model.body.computeWorldMatrix(true); return this.model.body.getAbsolutePosition(); } // fresh after a teleport
   get forward(): Vector3 { return new Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
 
   /** Damage taken (overridden by the player and the NPCs). */
@@ -391,6 +392,44 @@ export class Actor {
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */
+  /**
+   * Two-handed pistol stance (there is no pistol clip): after the animation, the
+   * right arm is stretched toward the target and the left hand comes under the
+   * right one. w: 0..1 blend with the animation.
+   */
+  pistolArms(target: Vector3, w: number): void {
+    if (w < 0.02) return;
+    const N = (n: string) => this.model.nodes.get(n) as TransformNode | undefined;
+    const rA = N('RightArm'), rF = N('RightForeArm'), rH = N('RightHand');
+    const lA = N('LeftArm'), lF = N('LeftForeArm'), lH = N('LeftHand');
+    if (!rA || !rF || !rH || !lA || !lF || !lH) return;
+    const straight = (a: TransformNode, f: TransformNode) => {
+      const pa = this.bonePos(a.name), pf = this.bonePos(f.name);
+      return pf.add(pf.subtract(pa).normalize().scale(0.3));
+    };
+    this.aimBone(rF, rH, straight(rA, rF), w * 0.9); // nearly straight elbow
+    this.aimBone(rA, rH, target, w);
+    const hand = this.bonePos('RightHand');
+    const right = new Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.aimBone(lF, lH, straight(lA, lF), w * 0.55); // left elbow a bit bent
+    this.aimBone(lA, lH, hand.subtract(right.scale(0.05)).add(new Vector3(0, -0.04, 0)), w);
+  }
+
+  /** Turns `bone` (in its parent's frame) so that `tip` moves toward `target`. */
+  private aimBone(bone: TransformNode, tip: TransformNode, target: Vector3, w: number): void {
+    const parent = bone.parent as TransformNode | null;
+    if (!parent || !bone.rotationQuaternion) return;
+    const tipPos = this.bonePos(tip.name); // refreshes the whole chain
+    const inv = parent.getWorldMatrix().clone().invert();
+    const b = Vector3.TransformCoordinates(bone.getAbsolutePosition(), inv);
+    const d1 = Vector3.TransformCoordinates(tipPos, inv).subtract(b).normalize();
+    const d2 = Vector3.TransformCoordinates(target, inv).subtract(b).normalize();
+    const q = new Quaternion();
+    Quaternion.FromUnitVectorsToRef(d1, d2, q);
+    const r = Quaternion.Slerp(Quaternion.Identity(), q, w);
+    bone.rotationQuaternion = r.multiply(bone.rotationQuaternion); // after the animation's rotation
+  }
+
   bendSpine(pitch: number): void {
     for (const name of ['Spine1', 'Spine2']) {
       const n = this.model.nodes.get(name);

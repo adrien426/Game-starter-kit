@@ -61,6 +61,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #bigmap-clear { position: absolute; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   padding: 14px 22px; border-radius: 14px; background: #b45cff; font-size: 16px; box-shadow: 0 3px 10px #0009; }
 
+/* mini-game (Fc27) over the city */
+#minigame { position: fixed; inset: 0; z-index: 12; background: #000; }
+#minigame-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
 #help { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 92vw); z-index: 8;
   background: #141b24f2; border-radius: 16px; padding: 18px 22px; box-shadow: 0 10px 40px #0008; }
 #help h2 { margin: 0 0 10px; }
