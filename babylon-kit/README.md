@@ -46,6 +46,8 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | R | recharger / remettre la voiture sur ses roues |
 | F | monter / descendre de voiture |
 | Molette | zoom |
+| Maj (en voiture / moto) | nitro |
+| M / toucher la mini-carte | grande carte : toucher pour poser un repère, le GPS trace la route |
 
 `?quality=low` : sans ombres ni post-traitement (PC faibles).
 
@@ -64,7 +66,7 @@ npm run check    # vérification TypeScript
 ```
 src/config.ts    TOUS les réglages (vitesses, voitures, suspensions, positions de départ)
 src/main.ts      moteur, lumières, ciel, ombres, post-traitement, boucle de jeu (physique à 60 Hz fixe)
-src/world.ts     la carte : routes, immeubles, maison avec intérieur, garage, porte, escalier
+src/world.ts     la carte (et MAP : ce que dessine la mini-carte) : routes, immeubles, maison avec intérieur, garage, porte, escalier
 src/character.ts base commune joueur + PNJ : chargement, animations, contrôleur Havok, vie, actions
 src/player.ts    joueur : déplacement, armes, coups, visée
 src/npc.ts       PNJ : promenade, fuite, combat aux poings, tir
@@ -75,6 +77,7 @@ src/heli.ts      hélicoptère (vol arcade sur un corps Havok)
 src/boat.ts      vedette construite en code, flottaison
 src/camera.ts    caméra 3e personne qui ne traverse pas les murs
 src/input.ts     clavier, souris, tactile
+src/minimap.ts   mini-carte, grande carte (doigt / souris), repère, GPS (plus court chemin sur MAP.lanes)
 public/          modèles .glb, textures, environnement, décodeur meshopt (tout est local)
 ```
 
