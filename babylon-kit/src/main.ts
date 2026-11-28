@@ -9,7 +9,7 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
@@ -284,6 +284,7 @@ async function main(): Promise<void> {
     const out = touchUI ? 'Sortir' : 'F : sortir';
     hint = driving
       ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+        : driving instanceof Boat && driving.def.sub ? `Profondeur : ${driving.depth.toFixed(0)} m · ${touchUI ? 'Plonger / Monter' : 'Maj : plonger · Espace : monter'} · ${out}`
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
@@ -297,7 +298,7 @@ async function main(): Promise<void> {
   const enterBtn = document.querySelector('#touch [data-key="KeyF"]') as HTMLElement;
   const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
-  let statT = 0;
+  let statT = 0, wasUnder = false;
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
     player.anim.update(dt);
@@ -321,8 +322,18 @@ async function main(): Promise<void> {
     if (document.body.classList.contains('in-car') !== !!driving) {
       document.body.classList.toggle('in-car', !!driving);
     }
-    const jl = !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
-    const sl = driving?.kind === 'heli' ? 'Desc.' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
+    const sub = driving instanceof Boat && !!driving.def.sub;
+    const jl = !driving ? 'Saut' : driving.kind === 'heli' || sub ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
+    const sl = driving?.kind === 'heli' ? 'Desc.' : sub ? 'Plonger' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
+    document.body.classList.toggle('in-sub', sub);
+    // under the water: blue and murky
+    const under = cam.cam.position.y < WATER.level - 0.05 && cam.cam.position.x > WATER.coastX;
+    if (under !== wasUnder) {
+      wasUnder = under;
+      scene.fogDensity = under ? 0.045 : 0.0032;
+      $('underwater').hidden = !under;
+      scene.fogColor = under ? new Color3(0.04, 0.22, 0.3) : new Color3(0.72, 0.8, 0.9);
+    }
     if (jumpBtn.textContent !== jl) jumpBtn.textContent = jl;
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches

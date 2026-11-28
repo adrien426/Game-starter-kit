@@ -6,7 +6,7 @@ import {
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
-import { WATER, QUALITY, FOOTBALL, WEAPONS } from './config';
+import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA } from './config';
 import { makeGun, placeGun } from './weapons';
 
 export interface World {
@@ -585,7 +585,13 @@ function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
   const run = 40, drop = 4.6, a = Math.atan2(drop, run);
   box('beach', new Vector3(Math.hypot(run, drop) + 0.4, 1, 800),
     new Vector3(X1 + run / 2 - 0.5 * Math.sin(a), -drop / 2 - 0.5 * Math.cos(a), 0), sand, { rotZ: -a, shadow: false, friction: 0.9 });
-  boxMinMax('seabed', X1 + run - 1, -drop - 2, -400, 900, -drop, 400, sand, { shadow: false });
+  boxMinMax('seabed', X1 + run - 1, -drop - 2, -400, SEA.shelfEnd, -drop, 400, sand, { shadow: false });
+  // far out the floor drops to 30 m: room for the submarine, with rocks, corals, weeds and a wreck
+  const fall = SEA.deepStart - SEA.shelfEnd, deepDrop = -SEA.deep - drop, fa = Math.atan2(deepDrop, fall);
+  box('seaSlope', new Vector3(Math.hypot(fall, deepDrop) + 0.6, 2, 800),
+    new Vector3(SEA.shelfEnd + fall / 2 - Math.sin(fa), -drop - deepDrop / 2 - Math.cos(fa), 0), sand, { rotZ: -fa, shadow: false });
+  boxMinMax('seabedDeep', SEA.deepStart - 1, SEA.deep - 2, -400, 900, SEA.deep, 400, sand, { shadow: false });
+  makeReef();
 
   // pier on wooden posts
   const wood = woodMat();
@@ -652,6 +658,58 @@ function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
   boxMinMax('H', 45, 0.03, -51, 45.8, 0.04, -45, white, { physics: false, shadow: false });
   boxMinMax('H', 43, 0.03, -48.4, 45, 0.04, -47.6, white, { physics: false, shadow: false });
   return mat;
+}
+
+/** Height of the sea floor at x (see makeSea). */
+export function seabedAt(x: number): number {
+  const X1 = WATER.coastX, drop = 4.6;
+  if (x < X1) return 0;
+  if (x < X1 + 40) return (-drop * (x - X1)) / 40;
+  if (x < SEA.shelfEnd) return -drop;
+  if (x < SEA.deepStart) return -drop + ((SEA.deep + drop) * (x - SEA.shelfEnd)) / (SEA.deepStart - SEA.shelfEnd);
+  return SEA.deep;
+}
+
+/** Under the sea, far out: rocks, corals, weeds, an old wreck and a treasure chest. */
+function makeReef(): void {
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const rock = colorMat('rock', '#5d6064', 0.95);
+  const corals = ['#ff6f61', '#ffb74d', '#ba68c8', '#4dd0e1', '#f06292'].map((c, i) => colorMat('coral' + i, c, 0.8));
+  const weed = colorMat('weed', '#2e7d32', 0.9);
+  const rockSrc = MeshBuilder.CreateIcoSphere('rock', { radius: 1, subdivisions: 1 }, scene);
+  rockSrc.material = rock; rockSrc.isVisible = false;
+  const weedSrc = MeshBuilder.CreateCylinder('weed', { height: 1, diameterTop: 0.02, diameterBottom: 0.12, tessellation: 5 }, scene);
+  weedSrc.material = weed; weedSrc.isVisible = false;
+  const coralSrc = corals.map((m, i) => { const c = MeshBuilder.CreateSphere('coral' + i, { diameter: 1, segments: 4 }, scene); c.material = m; c.isVisible = false; return c; });
+  for (let i = 0; i < 140; i++) {
+    const x = SEA.deepStart + 5 + rnd() * 160, z = -110 + rnd() * 220, y = SEA.deep;
+    const k = rnd();
+    if (k < 0.3) {
+      const r = rockSrc.createInstance('rock'); const s = 0.8 + rnd() * 2.5;
+      r.position.set(x, y + s * 0.3, z); r.scaling.set(s * (0.8 + rnd() * 0.6), s * 0.7, s); r.rotation.y = rnd() * 6;
+    } else if (k < 0.65) {
+      for (let j = 0; j < 5; j++) {
+        const w = weedSrc.createInstance('weed'); const h = 1.5 + rnd() * 3;
+        w.position.set(x + rnd() * 1.5, y + h / 2, z + rnd() * 1.5); w.scaling.set(1, h, 1); w.rotation.z = (rnd() - 0.5) * 0.3;
+      }
+    } else {
+      const c = coralSrc[Math.floor(rnd() * coralSrc.length)].createInstance('coral'); const s = 0.6 + rnd() * 1.4;
+      c.position.set(x, y + s * 0.3, z); c.scaling.set(s, s * (0.6 + rnd()), s);
+    }
+  }
+  // the wreck of an old wooden boat, half buried, and a chest
+  const wood = colorMat('wreck', '#4e3b2a', 0.95);
+  const wx = SEA.deepStart + 40, wz = 10, wy = SEA.deep;
+  boxMinMax('wreckHull', wx - 9, wy, wz - 2.5, wx + 9, wy + 2.2, wz - 2.2, wood, {});
+  boxMinMax('wreckHull', wx - 9, wy, wz + 2.2, wx + 7, wy + 1.6, wz + 2.5, wood, {});
+  boxMinMax('wreckDeck', wx - 9, wy + 0.3, wz - 2.3, wx + 6, wy + 0.5, wz + 2.3, wood, {});
+  const mast = MeshBuilder.CreateCylinder('wreckMast', { height: 9, diameter: 0.4 }, scene);
+  mast.material = wood; mast.position.set(wx - 2, wy + 3.5, wz); mast.rotation.z = 0.6;
+  const chest = colorMat('chest', '#8d6e63', 0.6), gold = colorMat('gold', '#ffca28', 0.25, 0.9);
+  boxMinMax('chest', wx + 3, wy + 0.5, wz - 0.5, wx + 4.2, wy + 1.3, wz + 0.4, chest, {});
+  boxMinMax('chestGold', wx + 3.05, wy + 1.3, wz - 0.45, wx + 4.15, wy + 1.4, wz + 0.35, gold, { physics: false });
+  MAP.icons.push({ x: wx, z: wz, label: '💰', color: '#ffb300', name: 'Épave (sous l\'eau)' });
 }
 
 async function makeTrees(): Promise<void> {

@@ -8,6 +8,7 @@ import {
   Ray, PBRMaterial as PBR,
 } from '@babylonjs/core';
 import { BOATS, BoatType, WATER, NOT_CHARS, PHYSICS } from './config';
+import { seabedAt } from './world';
 const BOAT = BOATS.vedette; // the speedboat built in code
 import { Vehicle, VehicleControls, makeBlocker } from './vehicle';
 
@@ -114,6 +115,8 @@ export class Boat implements Vehicle {
   private blocker!: PhysicsBody;
   private points: Vector3[] = [];
   private com = new Vector3(0, 0.05, -0.2);
+  /** Submarine: how deep it is going (m under the surface). */
+  depth = 0;
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, type = 'vedette', x = 134, z = -17.4, heading = Math.PI / 2): Promise<Boat> {
     const b = new Boat();
@@ -161,7 +164,7 @@ export class Boat implements Vehicle {
       const hit = scene.pickWithRay(new Ray(from, Vector3.TransformNormal(new Vector3(0, -1, 0), M), def.height + 3), (m) => meshes.includes(m));
       // jet-ski: right on the seat; a boat: the ray finds the cockpit floor, the seat cushion is above it
       const floorY = hit?.pickedPoint ? Vector3.TransformCoordinates(hit.pickedPoint, M.clone().invert()).y : def.seat[1];
-      b.saddle.set(def.seat[0], floorY + (def.handlebar ? 0 : 0.42), def.seat[2]);
+      b.saddle.set(def.seat[0], def.seatY ?? floorY + (def.handlebar ? 0 : 0.42), def.seat[2]);
     } else buildBoat(scene, chassis, shadows);
     const L = def.length, B = def.beam;
     const shapes = () => [
@@ -200,7 +203,13 @@ export class Boat implements Vehicle {
     this.speed = vF;
     this.blocker.setTargetTransform(this.chassis.position, this.chassis.rotationQuaternion!);
 
-    // buoyancy: floats with the points ~0.3 m under the surface
+    // submarine: Shift dives, Space comes up (and it comes up by itself without a driver)
+    if (this.def.sub) {
+      const want = ctl ? (ctl.down ? 1 : 0) - (ctl.up ? 1 : 0) : -0.5;
+      const room = WATER.level - seabedAt(this.chassis.position.x) - 1.4; // keep off the bottom
+      this.depth = Math.max(0, Math.min(Math.max(0, room), this.depth + want * 2.5 * dt));
+    }
+    // buoyancy: floats with the points ~0.3 m under the surface (a diving submarine: under a deeper "surface")
     const n = this.points.length, g = -PHYSICS.gravity;
     const M = this.def.mass;
     const k = (M * g) / n / 0.3, c = 2 * 0.5 * Math.sqrt((k * M) / n);
@@ -208,7 +217,8 @@ export class Boat implements Vehicle {
     let wet = 0;
     for (const p of this.points) {
       const wp = Vector3.TransformCoordinates(p, mtx);
-      const surface = WATER.level + Math.sin(t * 1.3 + wp.x * 0.15) * 0.06 + Math.sin(t * 0.9 + wp.z * 0.2) * 0.05; // gentle swell
+      const swell = this.depth > 0.5 ? 0 : Math.sin(t * 1.3 + wp.x * 0.15) * 0.06 + Math.sin(t * 0.9 + wp.z * 0.2) * 0.05; // gentle swell
+      const surface = WATER.level - this.depth + swell;
       const depth = surface - wp.y;
       if (depth <= 0) continue;
       wet++;

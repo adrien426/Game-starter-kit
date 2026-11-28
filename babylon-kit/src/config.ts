@@ -313,6 +313,8 @@ export interface BoatType {
   mass: number; thrust: number; topSpeedKmh: number;
   seat: [number, number, number]; // where the driver sits (x, z; y is found on the model's seat)
   handlebar?: boolean; // jet-ski: hands on the bars, leaning forward
+  seatY?: number; // hips height (chassis space), when the seat cannot be found from above (inside a dome)
+  sub?: boolean; // submarine: dives (Shift) and comes up (Space)
 }
 export const BOATS: Record<string, BoatType> = {
   vedette: { name: 'Vedette', length: 6.6, beam: 2.4, height: 1.2, draft: 0, mass: 1100, thrust: 6000, topSpeedKmh: 70, seat: [-0.35, 0.3, -0.75] },
@@ -321,6 +323,9 @@ export const BOATS: Record<string, BoatType> = {
   jetski_kawa: { name: 'Jet-ski Kawasaki', model: 'models/boats/jetski_kawa.glb', length: 3.3, beam: 1.3, height: 1.2, draft: 0.1, mass: 380, thrust: 4200, topSpeedKmh: 95, seat: [0, 0.18, -0.35], handlebar: true },
   jetski_rwb: { name: 'Jet-ski', model: 'models/boats/jetski_rwb.glb', length: 3.2, beam: 1.2, height: 1.15, draft: 0.1, mass: 360, thrust: 4000, topSpeedKmh: 90, seat: [0, 0.18, -0.3], handlebar: true },
   jetski_red: { name: 'Jet-ski rouge', model: 'models/boats/jetski_red.glb', length: 3.3, beam: 1.2, height: 1.1, draft: 0.1, mass: 370, thrust: 4100, topSpeedKmh: 92, seat: [0, 0.15, -0.35], handlebar: true },
+  yacht: { name: 'Yacht', model: 'models/boats/yacht.glb', length: 9.2, beam: 2.6, height: 1.92, draft: 0.45, mass: 4500, thrust: 17000, topSpeedKmh: 60, seat: [0.45, 0.5, -0.9] },
+  superyacht: { name: 'Superyacht', model: 'models/boats/superyacht.glb', length: 46, beam: 10, height: 12.2, draft: 2.25, mass: 60000, thrust: 72000, topSpeedKmh: 40, seat: [0, 0, 15] },
+  sub: { name: 'Sous-marin', model: 'models/boats/sub.glb', length: 5, beam: 2.5, height: 2.13, draft: 0.95, mass: 3000, thrust: 9000, topSpeedKmh: 22, seat: [0, 0, 1.55], seatY: -0.25, sub: true },
   cruiser: { name: 'Offshore', model: 'models/boats/cruiser.glb', length: 7.5, beam: 2.66, height: 1.75, draft: 0.22, mass: 2200, thrust: 9000, topSpeedKmh: 55, seat: [0, 0.6, -0.8] },
 };
 /** Boats at the marina: [type, x, z, heading]. */
@@ -334,7 +339,12 @@ export const BOAT_SPAWNS: [string, number, number, number][] = [
   ['speedboat2', 137, -25.4, Math.PI / 2],
   ['speedboat1', 145, -25.6, Math.PI / 2],
   ['jetski_red', 150.5, -25.0, Math.PI / 2],
+  ['yacht', 158.5, -22, Math.PI / 2], // at the end of the pier
+  ['sub', 156.5, -17.2, Math.PI / 2],
+  ['superyacht', 240, 25, Math.PI / 2], // anchored off the coast (take a jet-ski)
 ];
+/** Sea floor: the beach goes down to 4.6 m, then far out it drops to 30 m (for the submarine). */
+export const SEA = { shelfEnd: 200, deepStart: 250, deep: -30 };
 /** Kept for older code: the first boat type. */
 export const BOAT = { ...BOATS.vedette, spawn: [134, -17.4, Math.PI / 2] as [number, number, number] };
 
