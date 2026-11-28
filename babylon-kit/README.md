@@ -44,7 +44,7 @@ En ligne : `https://<user>.github.io/<repo>/babylon/` (et `.../preview/<branche>
 | C | coup de pied |
 | 1 2 3 / X | poings, pistolet, fusil / arme suivante |
 | R | recharger / remettre la voiture sur ses roues |
-| F | monter / descendre de voiture |
+| F | monter / descendre (voitures, Ferrari, Concept, moto, vélo, trottinette, hélico, bateau) |
 | Molette | zoom |
 | Maj (en voiture / moto) | nitro |
 | Stade (⚽ sur la carte) | entrer dans le carré jaune lance directement un match de Fc27 (copie dans public/fc27, sans menus ni multijoueur ; « Retour à la ville » à la fin ou dans la pause) (bouton « Retour à la ville ») |

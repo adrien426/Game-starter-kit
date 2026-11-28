@@ -14,6 +14,7 @@ export interface VehicleControls { throttle: number; steer: number; handbrake: b
 export interface Vehicle {
   kind: 'car' | 'bike' | 'heli' | 'boat';
   name: string;
+  riderPose?: string; // animation of the driver (default: seated)
   size: [number, number, number]; // width, height, length
   roof: number; // the driver's head stays under it
   camDistance: number;
@@ -73,6 +74,7 @@ interface Wheel {
 }
 
 export class Car implements Vehicle {
+  get riderPose(): string { return this.def.rider === 'standing' ? 'Idle' : 'SeatedIdle'; }
   nitro = 1; // tank, 0..1
   boosting = false;
   /** 0 = new, 1 = wreck: less power, smoke. Crashes add to it, the garage repairs it. */
@@ -121,6 +123,16 @@ export class Car implements Vehicle {
     const c = await loadType(scene, def.model);
     const inst = c.instantiateModelsToScene((n) => n, false, { doNotInstantiate: true });
     const root = inst.rootNodes[0] as TransformNode; // glTF __root__ (mirrors X)
+    if (def.mergeParts) {
+      // a model made of dozens of small parts: one mesh per group (body, wheelF, wheelR)
+      root.computeWorldMatrix(true);
+      for (const g of root.getChildren() as TransformNode[]) {
+        const parts = g.getChildMeshes(false).filter((m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0);
+        if (parts.length < 2) continue;
+        const merged = Mesh.MergeMeshes(parts, true, true, undefined, false, true);
+        if (merged) { merged.name = g.name + '-merged'; merged.setParent(g); }
+      }
+    }
     const chassis = new TransformNode('car-' + type, scene);
     chassis.position.set(x, 0.05, z);
     chassis.rotationQuaternion = Quaternion.FromEulerAngles(0, heading, 0);
@@ -282,7 +294,7 @@ export class Car implements Vehicle {
     const c = 2 * S.damping * Math.sqrt((k * def.mass) / 4);
     const maxLen = S.rest + def.wheelRadius;
     // nitro: burns while held with the throttle on, refills slowly
-    this.boosting = !!ctl?.boost && throttle > 0 && this.nitro > 0.02;
+    this.boosting = !def.noNitro && !!ctl?.boost && throttle > 0 && this.nitro > 0.02;
     this.nitro = Math.max(0, Math.min(1, this.nitro + (this.boosting ? -NITRO.burn : NITRO.refill) * dt));
     const top = def.topSpeedKmh / 3.6 * (this.boosting ? NITRO.topSpeed : 1) * (1 - 0.4 * this.damage);
     this.detectImpact(mtx, up);

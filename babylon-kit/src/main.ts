@@ -203,7 +203,7 @@ async function main(): Promise<void> {
         }
       } else {
         const c = nearestCar();
-        if (c) { driving = c; headDrop = 0; player.enterCar(c.seatParent, c.seat()); cam.yaw = c.yaw; clearPressed(); }
+        if (c) { driving = c; headDrop = 0; player.enterCar(c.seatParent, c.seat(), c.riderPose); cam.yaw = c.yaw; clearPressed(); }
       }
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
@@ -258,14 +258,14 @@ async function main(): Promise<void> {
       document.body.classList.toggle('in-car', !!driving);
     }
     const jl = !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
-    const sl = driving?.kind === 'heli' ? 'Desc.' : driving ? 'Nitro' : 'Sprint';
+    const sl = driving?.kind === 'heli' ? 'Desc.' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
     if (jumpBtn.textContent !== jl) jumpBtn.textContent = jl;
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
 
     const car = driving instanceof Car ? driving : null;
-    nitroBox.hidden = !car;
+    nitroBox.hidden = !car || !!car.def.noNitro;
     if (car) {
       nitroBar.style.width = (car.nitro * 100).toFixed(0) + '%';
       stateBar.style.width = ((1 - car.damage) * 100).toFixed(0) + '%';
@@ -275,6 +275,7 @@ async function main(): Promise<void> {
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
     document.body.classList.toggle('in-heli', driving?.kind === 'heli');
     document.body.classList.toggle('in-boat', driving?.kind === 'boat');
+    document.body.classList.toggle('no-nitro', driving instanceof Car && !!driving.def.noNitro); // bicycle, scooter: no use for that button
     if (hintBox.textContent !== hint) hintBox.textContent = hint;
     statT += dt;
     if (statT > 0.5) {
