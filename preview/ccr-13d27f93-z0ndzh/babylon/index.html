@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-vQoRlBEb.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-C4W94Adw.css">
+  <script type="module" crossorigin src="./assets/index-Dzq9docQ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-2_y-FhsE.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -25,6 +25,16 @@
       <div id="gps-dist" hidden></div>
     </div>
     <div id="toast" hidden></div>
+    <div id="fb" hidden>
+      <div id="fb-score"></div>
+      <div id="fb-banner" hidden></div>
+      <button id="fb-quit">Quitter le match</button>
+      <div id="fb-charge"><div id="fb-charge-bar"></div></div>
+      <div id="fb-end" hidden>
+        <p id="fb-end-text"></p>
+        <div><button id="fb-again">Rejouer</button><button id="fb-leave">Quitter</button></div>
+      </div>
+    </div>
     <div id="crosshair" hidden></div>
     <div id="hurt"></div>
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div></div>
@@ -58,6 +68,7 @@
       <dt>C</dt><dd>Coup de pied</dd>
       <dt>1 2 3 / X</dt><dd>Poings, pistolet, fusil / arme suivante</dd>
       <dt>R</dt><dd>Recharger · remettre la voiture sur ses roues</dd>
+      <dt>Stade (⚽ sur la carte)</dt><dd>Entre dans le carré jaune : match de foot. Clic / E : tirer (garder appuyé = plus fort, tête si le ballon est haut), C : passe (ou « passe-moi la balle »), Espace : tacle, Maj : sprint</dd>
       <dt>Garage</dt><dd>Entre dans le garage (G sur la carte) et arrête-toi : la voiture est réparée</dd>
       <dt>F</dt><dd>Monter / descendre (voiture, moto, hélico, bateau)</dd>
       <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
