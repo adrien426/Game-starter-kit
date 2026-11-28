@@ -6,7 +6,7 @@ import {
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
-import { WATER, QUALITY } from './config';
+import { WATER, QUALITY, FOOTBALL } from './config';
 
 export interface World {
   update(dt: number, playerPos: Vector3): void;
@@ -679,6 +679,160 @@ async function makeTrees(): Promise<void> {
   }
 }
 
+// ---------------------------------------------------------------- football stadium
+
+/** The yellow square that starts a match. */
+export const footballEntry = { pos: new Vector3(FOOTBALL.entry[0], 0, FOOTBALL.entry[1]), half: 1.6, mesh: null as Mesh | null };
+
+function pitchTexture(): DynamicTexture {
+  const [PL, PW] = FOOTBALL.pitch, M = 3.5; // pitch + margin (m)
+  const W = 2048, H = Math.round(W * (PW + 2 * M) / (PL + 2 * M));
+  const k = W / (PL + 2 * M);
+  const t = new DynamicTexture('pitchTex', { width: W, height: H }, scene, true);
+  const g = t.getContext() as CanvasRenderingContext2D;
+  // mowing stripes
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = i % 2 ? '#3f8a35' : '#468f3a';
+    g.fillRect((i * W) / 14, 0, W / 14 + 1, H);
+  }
+  g.strokeStyle = 'rgba(245,245,245,0.92)';
+  g.lineWidth = Math.max(2, 0.12 * k);
+  const X = (x: number) => (x + PL / 2 + M) * k, Y = (z: number) => (z + PW / 2 + M) * k;
+  const rect = (x0: number, z0: number, x1: number, z1: number) => g.strokeRect(X(x0), Y(z0), X(x1) - X(x0), Y(z1) - Y(z0));
+  rect(-PL / 2, -PW / 2, PL / 2, PW / 2);
+  g.beginPath(); g.moveTo(X(0), Y(-PW / 2)); g.lineTo(X(0), Y(PW / 2)); g.stroke();
+  g.beginPath(); g.arc(X(0), Y(0), 9.15 * k, 0, Math.PI * 2); g.stroke();
+  for (const sd of [-1, 1]) {
+    const gx = sd * PL / 2;
+    rect(Math.min(gx, gx - sd * 16.5), -20.16, Math.max(gx, gx - sd * 16.5), 20.16);
+    rect(Math.min(gx, gx - sd * 5.5), -9.16, Math.max(gx, gx - sd * 5.5), 9.16);
+    const px = gx - sd * 11;
+    g.fillStyle = 'rgba(245,245,245,0.92)';
+    g.beginPath(); g.arc(X(px), Y(0), 0.2 * k, 0, Math.PI * 2); g.fill();
+    // the "D": part of the 9.15 m circle outside the box
+    const a = Math.acos(5.5 / 9.15);
+    g.beginPath();
+    if (sd > 0) g.arc(X(px), Y(0), 9.15 * k, Math.PI - a, Math.PI + a);
+    else g.arc(X(px), Y(0), 9.15 * k, -a, a);
+    g.stroke();
+  }
+  g.fillStyle = 'rgba(245,245,245,0.92)';
+  g.beginPath(); g.arc(X(0), Y(0), 0.25 * k, 0, Math.PI * 2); g.fill();
+  t.update();
+  return t;
+}
+
+function netTexture(): DynamicTexture {
+  const t = new DynamicTexture('netTex', { width: 128, height: 128 }, scene, true);
+  const g = t.getContext() as CanvasRenderingContext2D;
+  g.clearRect(0, 0, 128, 128);
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  g.lineWidth = 2;
+  for (let i = 0; i <= 128; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 128); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(128, i); g.stroke(); }
+  t.hasAlpha = true;
+  t.update();
+  return t;
+}
+
+async function makeStadium(): Promise<void> {
+  const [cx, cz] = FOOTBALL.center, [PL, PW] = FOOTBALL.pitch, G = FOOTBALL.goal;
+  const [ox0, oz0, ox1, oz1] = FOOTBALL.outer;
+  // stands: Fc27's stadium, 68 m wide pitch once scaled
+  const c = await LoadAssetContainerAsync('models/football/stadium.glb', scene);
+  c.addAllToScene();
+  const holder = new TransformNode('stadium', scene);
+  const S = 68 / 137;
+  holder.position.set(cx, -3.0 * S - 0.06, cz);
+  holder.scaling.setAll(S);
+  for (const n of c.rootNodes) n.parent = holder;
+  holder.computeWorldMatrix(true);
+  for (const m of c.meshes) {
+    if (/Goal_Post/.test(m.name)) { m.setEnabled(false); continue; }
+    m.isPickable = false;
+    if (m.material) m.material.backFaceCulling = false;
+    // the outer walls are plain white in the model: blue-grey concrete instead
+    if (m.material?.name === 'Roof_Walls') { const pm = m.material as PBRMaterial; pm.albedoColor = Color3.FromHexString('#7f8fa3').toLinearSpace(); pm.roughness = 0.85; }
+    m.computeWorldMatrix(true);
+    m.freezeWorldMatrix(); // never moves: skip its matrix every frame
+  }
+  // pitch
+  const M = 3.5;
+  const pitch = MeshBuilder.CreateGround('pitch', { width: PL + 2 * M, height: PW + 2 * M }, scene);
+  pitch.position.set(cx, 0.03, cz);
+  const pm = new PBRMaterial('pitch', scene);
+  pm.albedoTexture = pitchTexture();
+  pm.roughness = 0.95; pm.metallic = 0;
+  pm.zOffset = -3;
+  pitch.material = pm;
+  pitch.receiveShadows = true;
+  pitch.isPickable = false;
+  // grass ring between the pitch and the stands
+  boxMinMax('stadiumGrass', ox0 + 2, 0, oz0 + 2, ox1 - 2, 0.02, oz1 - 2, colorMat('stadiumGrass', '#356f2c', 1), { physics: false, shadow: false });
+
+  // goals: posts and bar (they stop the ball), net (the ball stays in)
+  const white = colorMat('post', '#f4f4f4', 0.35);
+  // net: a mesh texture with holes (alpha test)
+  const net = new StandardMaterial('net', scene);
+  const nt = netTexture();
+  nt.uScale = 8; nt.vScale = 4;
+  net.diffuseTexture = nt;
+  net.diffuseColor = new Color3(0.95, 0.95, 0.95);
+  net.specularColor = Color3.Black();
+  net.backFaceCulling = false;
+  for (const sd of [-1, 1]) {
+    const gx = cx + sd * PL / 2;
+    for (const zz of [-G.width / 2, G.width / 2]) {
+      const p = MeshBuilder.CreateCylinder('post', { height: G.height, diameter: 0.12, tessellation: 12 }, scene);
+      p.position.set(gx, G.height / 2, cz + zz);
+      p.material = white; shadows?.addShadowCaster(p, false);
+      new PhysicsAggregate(p, PhysicsShapeType.CYLINDER, { mass: 0, restitution: 0.6 }, scene);
+    }
+    const bar = MeshBuilder.CreateCylinder('bar', { height: G.width + 0.12, diameter: 0.12, tessellation: 12 }, scene);
+    bar.rotation.x = Math.PI / 2;
+    bar.position.set(gx, G.height, cz);
+    bar.material = white; shadows?.addShadowCaster(bar, false);
+    new PhysicsAggregate(bar, PhysicsShapeType.CYLINDER, { mass: 0, restitution: 0.6 }, scene);
+    // net: back, top, sides (thin boxes: visible net + soft collider)
+    const back = gx + sd * G.depth;
+    const nb = (name: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) =>
+      boxMinMax(name, Math.min(x0, x1), y0, Math.min(z0, z1), Math.max(x0, x1), y1, Math.max(z0, z1), net, { shadow: false, friction: 0.9 });
+    nb('netBack', back, 0, cz - G.width / 2, back + sd * 0.02, G.height, cz + G.width / 2);
+    nb('netTop', gx, G.height, cz - G.width / 2, back, G.height + 0.02, cz + G.width / 2);
+    nb('netSide', gx, 0, cz - G.width / 2 - 0.02, back, G.height, cz - G.width / 2);
+    nb('netSide', gx, 0, cz + G.width / 2, back, G.height, cz + G.width / 2 + 0.02);
+  }
+  // invisible boards around the pitch: the ball stays in play
+  const inv = colorMat('invisible', '#000000');
+  const bx = PL / 2 + 6, bz = PW / 2 + 5;
+  for (const [x0, z0, x1, z1] of [[-bx, -bz - 1, bx, -bz], [-bx, bz, bx, bz + 1], [-bx - 1, -bz, -bx, bz], [bx, -bz, bx + 1, bz]]) {
+    boxMinMax('board', cx + x0, 0, cz + z0, cx + x1, 4, cz + z1, inv, { shadow: false }).isVisible = false;
+  }
+  // stadium walls: you cannot walk through the stands
+  for (const [x0, z0, x1, z1] of [[ox0, oz0, ox1, oz0 + 2], [ox0, oz1 - 2, ox1, oz1], [ox0, oz0, ox0 + 2, oz1], [ox1 - 2, oz0, ox1, oz1]]) {
+    boxMinMax('stadiumWall', x0, 0, z0, x1, 22, z1, inv, { shadow: false }).isVisible = false;
+  }
+
+  // entry: driveway from the road, glowing yellow square
+  boxMinMax('road', FOOTBALL.entry[0] - 3, 0, cz - 3, -6, 0.012, cz + 3, texMat('asphalt', 'asphalt.jpg', { rough: 0.85 }), { tile: 8, physics: false, shadow: false });
+  MAP.roads.push([FOOTBALL.entry[0] - 3, cz - 3, -6, cz + 3]);
+  MAP.lanes.push([0, cz, FOOTBALL.entry[0], cz]);
+  MAP.buildings.push([ox0, oz0, ox1, oz1]);
+  MAP.icons.push({ x: FOOTBALL.entry[0], z: cz, label: '⚽', color: '#2e7d32', name: 'Stade' });
+  const sq = MeshBuilder.CreateGround('footballEntry', { width: footballEntry.half * 2, height: footballEntry.half * 2 }, scene);
+  sq.position.set(FOOTBALL.entry[0], 0.04, FOOTBALL.entry[1]);
+  const ym = new StandardMaterial('entryMat', scene);
+  ym.emissiveColor = new Color3(1, 0.85, 0.1); ym.diffuseColor = Color3.Black(); ym.alpha = 0.75; ym.disableLighting = true;
+  sq.material = ym;
+  sq.isPickable = false;
+  const beam = MeshBuilder.CreateCylinder('entryBeam', { height: 4, diameterTop: 3.2, diameterBottom: 3.2, tessellation: 24, cap: Mesh.NO_CAP }, scene);
+  beam.position.set(FOOTBALL.entry[0], 2, FOOTBALL.entry[1]);
+  const bm = new StandardMaterial('beamMat', scene);
+  bm.emissiveColor = new Color3(1, 0.85, 0.2); bm.disableLighting = true; bm.alpha = 0.18; bm.backFaceCulling = false;
+  beam.material = bm;
+  beam.isPickable = false;
+  footballEntry.mesh = sq;
+}
+
 // ---------------------------------------------------------------- build
 
 export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: AbstractMesh | null = null): Promise<World> {
@@ -689,12 +843,18 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   makeGarage();
   const sea = makeSea(sky);
   await makeTrees();
+  await makeStadium();
 
   const tmp = new Vector3();
   const world: World = {
     hint: '',
     update(dt, playerPos) {
       world.hint = '';
+      if (footballEntry.mesh) {
+        const m = footballEntry.mesh.material as StandardMaterial;
+        m.alpha = 0.55 + 0.25 * Math.sin(performance.now() / 300);
+        if (Vector3.Distance(playerPos, footballEntry.pos) < 12) world.hint = 'Stade : entre dans le carré jaune pour jouer un match';
+      }
       // sliding doors open when someone comes close
       for (const sd of slidingDoors) {
         const near = Vector3.Distance(sd.center, playerPos) < 4;
