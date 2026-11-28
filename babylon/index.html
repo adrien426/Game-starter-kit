@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-BcO-_0KP.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CXva8Y1l.css">
+  <script type="module" crossorigin src="./assets/index-j2EK6NiQ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B5ywLvy9.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -29,7 +29,41 @@
     <div id="hurt"></div>
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div></div>
     <button id="btn-help" aria-label="Aide">?</button>
+    <button id="btn-pause" aria-label="Pause">❚❚</button>
   </div>
+
+  <section id="pause" hidden>
+    <h2>Pause</h2>
+    <button id="p-resume" class="primary">Reprendre</button>
+    <button id="p-char">Changer de personnage</button>
+    <h3>Réglages</h3>
+    <div class="row"><span>Qualité</span><div class="seg"><button data-q="high">Haute</button><button data-q="low">Basse</button></div></div>
+    <div class="row"><span>Son</span><div class="seg"><button data-s="on">Oui</button><button data-s="off">Non</button></div></div>
+    <div class="row"><span>Caméra</span><input id="p-sens" type="range" min="0.4" max="2" step="0.1" aria-label="Sensibilité de la caméra"></div>
+    <button id="p-help">Commandes</button>
+  </section>
+
+  <section id="charsel" hidden>
+    <div class="cs-title">Choisis ton personnage</div>
+    <div class="cs-bar">
+      <button id="cs-prev" aria-label="Précédent">◀</button>
+      <b id="cs-name"></b>
+      <button id="cs-next" aria-label="Suivant">▶</button>
+    </div>
+    <button id="cs-ok">Jouer</button>
+  </section>
+
+  <section id="wheel" hidden>
+    <div class="w-box">
+      <div class="w-head"><b id="w-title">Tes armes</b><button id="w-close" aria-label="Fermer">✕</button></div>
+      <div class="w-body">
+        <button id="w-prev" class="w-nav" aria-label="Précédent">◀</button>
+        <div id="w-grid"></div>
+        <button id="w-next" class="w-nav" aria-label="Suivant">▶</button>
+      </div>
+      <p class="w-tip">Glisse vers la gauche pour voir les autres</p>
+    </div>
+  </section>
 
   <section id="minigame" hidden>
     <iframe id="minigame-frame" title="Fc27" allow="autoplay; fullscreen; gamepad"></iframe>
@@ -61,10 +95,12 @@
       <dt>Clic droit</dt><dd>Viser</dd>
       <dt>C</dt><dd>Coup de pied</dd>
       <dt>1 2 3 / X</dt><dd>Poings, pistolet, fusil / arme suivante</dd>
+      <dt>Tab / « Arme » (garder)</dt><dd>Tes armes en grille (photos) : le jeu s'arrête, touche celle que tu veux, glisse pour voir les autres</dd>
+      <dt>Échap / P / ❚❚</dt><dd>Menu pause : personnage, qualité, son, caméra</dd>
       <dt>R</dt><dd>Recharger · remettre la voiture sur ses roues</dd>
       <dt>Stade (⚽ sur la carte)</dt><dd>Entre dans le carré jaune : un match de foot commence (tu es les Rouges). Pause ⏸ puis « Retour à la ville » pour revenir</dd>
       <dt>Garage</dt><dd>Entre dans le garage (G sur la carte) et arrête-toi : la voiture est réparée</dd>
-      <dt>F</dt><dd>Monter / descendre (voiture, moto, hélico, bateau)</dd>
+      <dt>F (bouton Monter / Sortir)</dt><dd>Monter dans un véhicule ou en sortir, même en roulant (ça fait mal si ça va vite)</dd>
       <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
       <dt>Molette</dt><dd>Zoom caméra</dd>
       <dt>M / toucher la mini-carte</dt><dd>Grande carte : touche un endroit pour poser un repère, le GPS trace la route</dd>
@@ -81,7 +117,7 @@
       <button data-key="KeyX">Arme</button>
       <button data-key="Space">Saut</button>
       <button data-key="ShiftLeft">Sprint</button>
-      <button data-key="KeyF">F</button>
+      <button data-key="KeyF">Monter</button>
     </div>
   </div>
 
