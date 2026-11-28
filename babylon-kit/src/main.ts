@@ -450,7 +450,7 @@ async function main(): Promise<void> {
   });
   // paused while the big map or a mini-game is open
   engine.runRenderLoop(() => { if (!mapOpen && !miniGameOpen() && !menus.paused) scene.render(); });
-  if (menus.firstStart) menus.openCharsel(); // first time: pick a character
+  menus.openCharsel(); // every start: pick (or keep) the character, then Jouer
 
   $('btn-help').addEventListener('click', () => { $('help').hidden = false; });
   $('btn-close-help').addEventListener('click', () => { $('help').hidden = true; });

@@ -144,5 +144,5 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
   /* in a car: only the brake and the door button */
   body.in-car #touch [data-key="Mouse0"], body.in-car #touch [data-key="KeyC"],
   body.no-vehicle #touch [data-key="KeyF"] { visibility: hidden; } /* "Monter" only next to a vehicle */
-  body.in-car #touch [data-key="KeyX"], body.in-boat #touch [data-key="ShiftLeft"], body.no-nitro #touch [data-key="ShiftLeft"] { display: none; }
+  body.in-car #touch [data-key="KeyX"], body.in-boat #touch [data-key="ShiftLeft"], body.in-boat #touch [data-key="Space"], body.no-nitro #touch [data-key="ShiftLeft"] { display: none; }
 }
