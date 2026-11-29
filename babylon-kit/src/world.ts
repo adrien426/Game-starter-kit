@@ -742,6 +742,34 @@ function makePool(): void {
   sgn.material = sm; sgn.isPickable = false;
 }
 
+/** The boxing hall: a real ring (model from the 3D repository); the pad in front starts a fight. */
+export const RING = { x: -119, z: 28, top: 0.912, half: 3.5, pad: new Vector3(-119, 0, 22) };
+async function makeBoxingHall(): Promise<void> {
+  const [x0, z0, x1, z1] = [-136, 14, -102, 42];
+  makeShop(x0, z0, x1, z1, 'minZ', [-123, -115], 7, '#3a3433', '#6d5d52', 'BOXE', ['#1a1a1a', '#ff5252']);
+  MAP.icons.push({ x: RING.x, z: RING.z, label: '🥊', color: '#c62828', name: 'Salle de boxe' });
+  const c = await LoadAssetContainerAsync('models/arena/boxing_ring.glb', scene);
+  c.addAllToScene();
+  const holder = new TransformNode('ring', scene);
+  holder.position.set(RING.x, 0, RING.z);
+  for (const n of c.rootNodes) n.parent = holder;
+  c.meshes.forEach((m) => { m.receiveShadows = true; shadows?.addShadowCaster(m, false); m.isPickable = false; if (m.material) m.material.backFaceCulling = false; });
+  // the platform you stand on, and the ropes as invisible walls (nobody falls out)
+  const inv = colorMat('ringInv', '#000000');
+  boxMinMax('ringFloor', RING.x - 3.9, 0, RING.z - 3.9, RING.x + 3.9, RING.top, RING.z + 3.9, inv, { shadow: false }).isVisible = false;
+  const h = RING.half + 0.1, y0 = RING.top, y1 = RING.top + 1.6;
+  for (const [a, b, cc, dd] of [[-h, -h, h, -h + 0.1], [-h, h - 0.1, h, h], [-h, -h, -h + 0.1, h], [h - 0.1, -h, h, h]]) {
+    boxMinMax('rope', RING.x + a, y0, RING.z + b, RING.x + cc, y1, RING.z + dd, inv, { shadow: false }).isVisible = false;
+  }
+  // the pad in front of the ring
+  const padMat = colorMat('ringPad', '#ff5252', 0.5);
+  padMat.emissiveColor = new Color3(0.5, 0.08, 0.08);
+  const pd = MeshBuilder.CreateGround('ringPad', { width: 1.4, height: 1.4 }, scene);
+  pd.position.set(RING.pad.x, 0.08, RING.pad.z); pd.material = padMat; pd.isPickable = false;
+  const light = new PointLight('ringLight', new Vector3(RING.x, 6, RING.z), scene);
+  light.intensity = 45; light.range = 20;
+}
+
 /** Height of the sea floor at x (see makeSea). */
 export function seabedAt(x: number): number {
   const X1 = WATER.coastX, drop = 4.6;
@@ -1155,6 +1183,7 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   await makeShops();
   makeAirport();
   makePool();
+  await makeBoxingHall();
 
   const tmp = new Vector3();
   const world: World = {

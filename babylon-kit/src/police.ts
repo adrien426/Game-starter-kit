@@ -30,7 +30,7 @@ export class Police {
 
   /** Someone was hurt: crimes of the player raise the stars. */
   private attacked(victim: Npc, from: Actor | null, killed: boolean): void {
-    if (from !== this.player) return;
+    if (from !== this.player || victim.sport) return; // the boxing ring is no crime
     const cop = victim.role === 'cop';
     let w = Math.max(this.wanted, cop ? 2 : 1);
     if (killed) w = Math.max(w, this.wanted + 1);

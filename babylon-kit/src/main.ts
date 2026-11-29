@@ -11,7 +11,7 @@ import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons, rangeTargets, placeTarget, pads } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -44,6 +44,11 @@ async function main(): Promise<void> {
 
   progress('Démarrage de la physique Havok…', 0.05);
   const scene = new Scene(engine);
+  // every building has its light: a material only takes the 4 closest (else phones run out of shader slots)
+  // (the glTF loader raises it to the number of lights in the scene: put it back before each draw)
+  const capLights = () => { for (const m of scene.materials) { const mm = m as unknown as { maxSimultaneousLights?: number }; if ((mm.maxSimultaneousLights ?? 0) > 4) mm.maxSimultaneousLights = 4; } };
+  scene.onNewMaterialAddedObservable.add(() => setTimeout(capLights, 0));
+  scene.onBeforeRenderObservable.add(() => { if (scene.getFrameId() % 30 === 0) capLights(); });
   scene.clearColor = new Color4(0.62, 0.74, 0.88, 1);
   scene.skipPointerMovePicking = true;
   const havok = await HavokPhysics({ locateFile: () => havokWasm });
@@ -114,6 +119,11 @@ async function main(): Promise<void> {
   cars.push(...policeCars);
   const cops = await Promise.all(Array.from({ length: POLICE.officers }, (_, i) => Npc.create(scene, shadows, 'models/characters/police_swat.glb', 'cop', POLICE.station.inside[0] + (i % 4) - 1.5, POLICE.station.inside[1] + Math.floor(i / 4))));
   npcs.push(...cops);
+  // the boxing ring opponent: a ninja (Mixamo), waits off stage until a fight starts
+  const fighter = await Npc.create(scene, shadows, 'models/characters/ninja.glb', 'fighter', RING.x + 2.4, RING.z + 2.4);
+  fighter.sport = true;
+  fighter.maxHealth = 140;
+  npcs.push(fighter);
   Npc.listen(npcs);
   actors.push(player, ...npcs);
 
@@ -136,6 +146,25 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------ game loop
   let driving: Vehicle | null = null;
   const police = new Police(scene, policeCars, cops, player, () => driving);
+  fighter.offDuty();
+  // ---- the boxing ring: a fight against the ninja, fists only, the first one down loses (nobody dies)
+  let match: 'none' | 'fight' | 'end' = 'none', matchT = 0;
+  const startMatch = () => {
+    player.selectWeapon(0); // gloves on: fists only
+    player.cc.setPosition(new Vector3(RING.x - 2.3, RING.top + PLAYER.height / 2 + 0.1, RING.z - 2.3));
+    player.cc.setVelocity(Vector3.Zero());
+    player.yaw = Math.PI / 4; cam.yaw = Math.PI / 4;
+    player.health = player.maxHealth; player.clearInjuries();
+    fighter.onDuty(new Vector3(RING.x + 2.3, RING.top + 0.05, RING.z + 2.3), player);
+    fighter.yaw = Math.PI * 1.25;
+    match = 'fight'; matchT = 0;
+    map?.showToast('🥊 Combat ! Mets le ninja KO');
+  };
+  const endMatch = (won: boolean) => {
+    match = 'end'; matchT = 0;
+    map?.showToast(won ? '🏆 Victoire ! Le ninja est KO' : '😵 KO… tu as perdu. Réessaie !');
+    if (!won) { player.health = Math.max(player.health, 40); player.clearInjuries(); }
+  };
   const starsBox = $('stars');
   police.onChange = (n) => { starsBox.textContent = '★'.repeat(n) + '☆'.repeat(5 - n); starsBox.hidden = n === 0; starsBox.classList.remove('flash'); void starsBox.offsetWidth; starsBox.classList.add('flash'); };
   police.onArrested = () => {
@@ -178,7 +207,7 @@ async function main(): Promise<void> {
   // bullets on vehicles: cars get holes, broken windows, flat tyres, a dead engine, fire;
   // helicopters and planes get holes and smoke, wrecked they fall
   let rangeScore = 0, rangeShots = 0;
-  const isPad = (label: string) => pads.some((pd) => pd.label === label);
+  const isPad = (label: string) => label === 'Combat de boxe' || pads.some((pd) => pd.label === label);
   vehicleShots.onHit = (body, p, dir, damage, shooter) => {
     // shooting range: the target breaks, points by how close to the centre
     const tg = rangeTargets.find((t) => t.up && t.mesh.physicsBody === body);
@@ -319,6 +348,23 @@ async function main(): Promise<void> {
       clearPressed();
       if (onPad.label === 'Stand de tir') { rangeScore = 0; rangeShots = 0; map?.showToast('Stand de tir : vise les cibles !'); }
     }
+    // the boxing ring pad
+    const onRingPad = !driving && match === 'none' && Math.hypot(RING.pad.x - pp.x, RING.pad.z - pp.z) < 0.9;
+    if (onRingPad && !shopItem) shopItem = 'Combat de boxe';
+    if (onRingPad && wasPressed('KeyF')) { clearPressed(); startMatch(); }
+    if (match === 'fight') {
+      matchT += dt;
+      if (!fighter.alive || fighter.health < fighter.maxHealth * 0.12) { if (fighter.alive) fighter.hit(fighter.health + 1, new Vector3(0, 0, 1), 'melee', null); endMatch(true); }
+      else if (player.health < 15) endMatch(false);
+    } else if (match === 'end') {
+      matchT += dt;
+      if (matchT > 3) { // out of the ring, the ninja goes back to the locker room
+        match = 'none';
+        fighter.offDuty();
+        player.cc.setPosition(new Vector3(RING.pad.x + 1.5, PLAYER.height / 2 + 0.1, RING.pad.z - 1));
+        player.cc.setVelocity(Vector3.Zero());
+      }
+    }
     // targets come back up
     for (const t of rangeTargets) if (!t.up && (t.t -= dt) <= 0) placeTarget(t);
     if (atCounter && wasPressed('KeyF')) { clearPressed(); menus.openWheel(true); }
@@ -371,6 +417,7 @@ async function main(): Promise<void> {
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`)
       : player.nearEdge ? (touchUI ? 'Saut : sortir de l\'eau' : 'Espace : sortir de l\'eau') : world.hint;
+    if (match === 'fight') hint = `🥊 Ninja ${Math.round((fighter.health / fighter.maxHealth) * 100)} % · Toi ${Math.round(player.health)} %`;
     nearVehicle = !!near;
   });
 
@@ -573,6 +620,7 @@ async function main(): Promise<void> {
   };
 
   progress('Prêt !', 1);
+  capLights(); // the glTF loader raised it on every model it loaded
   await scene.whenReadyAsync();
   $('loading').hidden = true;
   $('hud').hidden = false;

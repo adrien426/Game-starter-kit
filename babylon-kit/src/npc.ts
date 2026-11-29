@@ -74,7 +74,7 @@ export class Npc extends Actor {
       this.deadT += dt;
       this.tickAction(dt);
       if (!this.action && this.thenClip) { this.startAction(this.thenClip, { hold: true, lockMove: true }); this.thenClip = ''; }
-      if (this.deadT > (this.role === 'cop' ? 15 : NPC.respawnTime)) { if (this.role === 'cop') this.offDuty(); else this.respawn(); }
+      if (this.deadT > (this.role === 'cop' ? 15 : NPC.respawnTime)) { if (this.role === 'cop' || this.sport) this.offDuty(); else this.respawn(); }
       return;
     }
     let wish = Vector3.Zero();
@@ -153,7 +153,7 @@ export class Npc extends Actor {
     this.cc.setVelocity(Vector3.Zero());
     this.home.copyFrom(at);
     this.enemy = player;
-    this.state = npcPolice.wanted >= 2 ? 'fight' : 'arrest';
+    this.state = this.sport ? 'fight' : npcPolice.wanted >= 2 ? 'fight' : 'arrest';
     this.stateT = 0;
     this.syncBody();
   }
@@ -224,6 +224,8 @@ export class Npc extends Actor {
   }
 
   downed = false;
+  /** A sports opponent (the boxing ring): hitting him is no crime. */
+  sport = false;
   /** Not while aiming a pistol (both hands on it). */
   get holdsWound(): boolean { return super.holdsWound && !(this.gun && this.state === 'fight'); }
   private downT = 0;
