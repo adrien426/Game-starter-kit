@@ -115,6 +115,7 @@ async function main(): Promise<void> {
   cars.push(...await Promise.all(PLANE_SPAWNS.map(([t, x, z, h]) => Plane.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
+  await Promise.all(npcs.map((n) => n.makeCitizen(scene, shadows))); // each one: runs away, punches back or shoots
   // the police: cars in front of the station, officers waiting inside (hidden until called)
   const policeCars = await Promise.all(POLICE.station.cars.map(([x, z, h]) => Car.create(scene, shadows, 'police', x, z, h)));
   cars.push(...policeCars);
