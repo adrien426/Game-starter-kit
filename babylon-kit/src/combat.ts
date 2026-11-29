@@ -2,11 +2,14 @@
 // effects (muzzle flash, tracer, sparks, blood) and synthesized sounds.
 import {
   Scene, Vector3, Color3, Color4, MeshBuilder, Mesh, StandardMaterial, ParticleSystem, DynamicTexture,
-  PointLight, PhysicsRaycastResult, PhysicsEngineV2, PhysicsMotionType,
+  PointLight, PhysicsRaycastResult, PhysicsEngineV2, PhysicsMotionType, PhysicsBody,
 } from '@babylonjs/core';
 import { COMBAT, NOT_CHARS, SETTINGS } from './config';
 import type { Actor, HitKind } from './character';
 import type { WoundKind } from './anatomy';
+
+/** Bullets on vehicles: main.ts finds the vehicle from its physics body (returns true if it was one). */
+export const vehicleShots = { onHit: null as ((body: PhysicsBody, p: Vector3, dir: Vector3, damage: number, shooter: Actor | null) => boolean) | null };
 
 /** What the player's last hit did (shown under the crosshair). */
 export const hitInfo = { text: '', t: 99, kill: false };
@@ -92,10 +95,11 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
     tellHit(shooter, res.actor);
     effects.burst(res.point, 'blood');
   } else if (res.dist < range) {
-    effects.burst(res.point, 'spark');
     // push crates and cars
     const engine = scene.getPhysicsEngine() as PhysicsEngineV2;
     engine.raycastToRef(muzzle, muzzle.add(d.scale(res.dist + 0.05)), ray, { collideWith: NOT_CHARS });
+    // a vehicle: holes, windows, tyres, engine, fuel tank (vehicle.ts)
+    if (!(ray.hasHit && ray.body && !flame && vehicleShots.onHit?.(ray.body, ray.hitPointWorld.clone(), d, damage, shooter))) effects.burst(res.point, 'spark');
     if (ray.hasHit && ray.body && ray.body.getMotionType() === PhysicsMotionType.DYNAMIC) {
       ray.body.applyImpulse(d.scale(COMBAT.bulletImpulse), ray.hitPointWorld);
     }
