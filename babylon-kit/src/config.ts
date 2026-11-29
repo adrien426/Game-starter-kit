@@ -16,7 +16,6 @@ export const CHARACTERS = [
   { name: 'Léa', url: 'models/characters/pnj_femme.glb' },
   { name: 'Agent', url: 'models/characters/pnj_agent.glb' },
   { name: 'Soldat', url: 'models/characters/pnj_soldat.glb' },
-  { name: 'Lucia', url: 'models/characters/lucia.glb' }, // static model from the Drive, rigged by tools (autorig)
 ];
 
 export const PHYSICS = {
