@@ -1123,6 +1123,8 @@ export function placeTarget(t: RangeTarget): void {
   t.up = true;
 }
 
+/** Gun shop: the vest and the helmet, take them on the blue mats. */
+export const armourStands: { kind: 'vest' | 'helmet'; name: string; at: Vector3 }[] = [];
 /** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
 export const gunShopCounter = new Vector3();
 /** Weapons hanging on the gun shop wall: walk up to one to take it. */
@@ -1251,6 +1253,31 @@ async function makeShops(): Promise<void> {
   pad.material = padMat;
   pad.isPickable = false;
   gunShopCounter.copyFrom(pad.position);
+  // body armour on the east wall: a vest on a dummy and a helmet on a stand, a blue mat in front of each
+  const olive = colorMat('armourOlive', '#3b4031', 0.75), stand = colorMat('armourStand', '#222', 0.5);
+  const armMat = colorMat('armourMat', '#1e88e5', 0.5);
+  armMat.emissiveColor = new Color3(0.05, 0.2, 0.45);
+  for (const [kind, name, z] of [['vest', 'Gilet pare-balles', -22], ['helmet', 'Casque', -18.5]] as const) {
+    boxMinMax('armourPedestal', 94.9, 0, z - 0.35, 95.6, 0.9, z + 0.35, stand);
+    if (kind === 'vest') {
+      const torso = MeshBuilder.CreateCylinder('vestDummy', { diameter: 1, height: 0.5, tessellation: 20 }, scene);
+      torso.scaling.set(0.29, 1, 0.42); torso.position.set(95.25, 1.2, z); torso.material = olive;
+      const neck = MeshBuilder.CreateCylinder('vestDummyNeck', { diameter: 0.1, height: 0.12 }, scene);
+      neck.position.set(95.25, 1.5, z); neck.material = stand;
+    } else {
+      const dome = MeshBuilder.CreateSphere('helmetShow', { diameterX: 0.27, diameterY: 0.3, diameterZ: 0.25, segments: 16, slice: 0.56 }, scene);
+      dome.position.set(95.25, 0.9, z); dome.material = olive;
+    }
+    const tag = MeshBuilder.CreatePlane('armourTag', { width: 1.2, height: 0.22 }, scene);
+    tag.position.set(95.9, 2.0, z); tag.rotation.y = Math.PI / 2;
+    const tm = new StandardMaterial('armourTagMat-' + kind, scene);
+    tm.emissiveTexture = signTexture(name.toUpperCase(), '#1f1b18', '#4fc3f7');
+    tm.diffuseColor = Color3.Black(); tm.disableLighting = true;
+    tag.material = tm; tag.isPickable = false;
+    const mat = MeshBuilder.CreateGround('armourPad', { width: 1.1, height: 1.1 }, scene);
+    mat.position.set(94.1, 0.07, z); mat.material = armMat; mat.isPickable = false;
+    armourStands.push({ kind, name, at: mat.position.clone() });
+  }
   makeRange();
   // the police station: its cars wait in front, you end up inside when arrested
   makePoliceStation();

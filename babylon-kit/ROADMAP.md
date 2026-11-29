@@ -13,6 +13,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Dégâts selon la zone (tête), sortir d'un véhicule en marche, chocs qui blessent
 - [x] **Showroom auto** (à l'est de la maison) : un exemplaire de chaque véhicule, on monte dans celui qu'on veut
 - [x] **Magasin de vêtements** (au nord de la maison) : couleurs du haut / pantalon / chaussures (Adam), casquette, chapeau, lunettes (tous), gardé par personnage
+- [x] **Gilet pare-balles et casque** (armurerie, tapis bleus) : arrêtent les balles sur le torse / le crâne (pas le visage ni le cou), s'usent, perdus à la mort
 - [x] **Armurerie** (route de la mer) : 8 armes exposées (Glock, AUG, M16, Minigun, Railgun, Katana…), on les prend sur le tapis jaune
 - [x] Port : 8 bateaux dont 3 jet-skis (modèles du Drive, les .usdz sont maintenant convertis)
 - [x] Armes en grille avec photos (3 par ligne, 2 lignes, on glisse) ; 20 armes : fusils à pompe, snipers (zoom), mitraillettes, lance-flammes, batte, couteau, katana…

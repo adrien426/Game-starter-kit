@@ -1,6 +1,8 @@
 // The player: movement relative to the camera, weapons (fists, pistol, rifle),
 // punch combo + kick, aiming over the shoulder, health and respawn.
 import { applyOutfit, loadOutfit } from './outfit';
+import { Armour, loadArmour, saveArmour, showArmour } from './armour';
+import type { WoundKind } from './anatomy';
 import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
 import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS, SETTINGS } from './config';
 import { Actor, Animator, HitKind, loadCharacter } from './character';
@@ -56,6 +58,71 @@ export class Player extends Actor {
   isPlayer = true;
   /** The character file, so each character keeps its own clothes. */
   modelUrl = '';
+  /** Bulletproof vest and helmet (0..100 each), see armour.ts. */
+  armour: Armour = loadArmour();
+
+  /** Puts on the armour and the clothes of this character (the helmet replaces a cap or a hat). */
+  dress(): void {
+    const scene = this.model.body.getScene();
+    showArmour(scene, this.model, this.armour);
+    applyOutfit(scene, this.model, loadOutfit(this.modelUrl));
+  }
+
+  giveArmour(kind: 'vest' | 'helmet'): void {
+    this.armour[kind] = 100;
+    saveArmour(this.armour);
+    this.dress();
+  }
+
+  private wearOut(kind: 'vest' | 'helmet', by: number, label: string): void {
+    this.armour[kind] = Math.max(0, this.armour[kind] - by);
+    const i = this.injuries.indexOf(label); if (i >= 0) this.injuries.splice(i, 1);
+    this.injuries.push(this.armour[kind] > 0 ? label : kind === 'vest' ? 'Gilet pare-balles détruit' : 'Casque détruit');
+    if (this.injuries.length > 8) this.injuries.shift();
+    saveArmour(this.armour);
+    if (this.armour[kind] === 0) this.dress();
+  }
+
+  /** Where the armour covers: 'vest' (chest, belly, back), 'helmet' (skull but not the face) or null. */
+  armourAt(p: Vector3, dir?: Vector3): 'vest' | 'helmet' | null {
+    const head = this.bonePos('Head'), neck = this.bonePos('Neck');
+    if (p.y > head.y - 0.03) { // the head (by height, like anatomy.ts)
+      if (this.armour.helmet <= 0) return null;
+      const top = this.model.nodes.has('HeadTop_End') ? this.bonePos('HeadTop_End') : head.add(new Vector3(0, 0.23, 0));
+      const axis = top.subtract(head), rel = p.subtract(head);
+      const height = Vector3.Dot(rel, axis) / axis.lengthSquared(); // 0 jaw .. 1 top of the skull
+      const front = Vector3.Dot(rel, this.forward); // the face (below the brow) is not covered
+      return height > 0.5 || front < 0.03 ? 'helmet' : null;
+    }
+    if (p.y > neck.y - 0.02) return null; // the neck (above the collar of the vest): nothing protects it
+    const zone = this.hitZone(p, dir);
+    if (this.armour.vest > 0 && (zone === 'heart' || zone === 'lungs' || zone === 'belly') && !/Arm|Hand|Leg|Foot/.test(this.closestBone(p))) return 'vest';
+    return null;
+  }
+
+  /** A bullet: the vest / the helmet stop ordinary bullets (a hard blow all the same); a sniper round goes through, weakened. */
+  bulletHit(p: Vector3, gunDamage: number, dir?: Vector3): number {
+    const cover = this.armourAt(p, dir);
+    if (!cover) return super.bulletHit(p, gunDamage, dir);
+    this.lastZone = this.hitZone(p, dir);
+    const rifle = gunDamage >= 60; // sniper, railgun: armour-piercing power
+    if (cover === 'vest') {
+      const stopped = !rifle || this.armour.vest > 50;
+      this.wearOut('vest', gunDamage * (rifle ? 1.4 : 0.9), stopped ? 'Balle arrêtée par le gilet' : 'Balle à travers le gilet');
+      return stopped ? gunDamage * (rifle ? 0.3 : 0.15) : super.bulletHit(p, gunDamage * 0.45, dir);
+    }
+    const stopped = !rifle && this.armour.helmet > 0;
+    this.wearOut('helmet', gunDamage * 1.3, stopped ? 'Balle arrêtée par le casque' : 'Balle à travers le casque');
+    return stopped ? gunDamage * 0.3 : super.bulletHit(p, gunDamage * 0.5, dir);
+  }
+
+  /** Knife, sword, bat: the vest and the helmet take most of it. */
+  bladeHit(p: Vector3, dir: Vector3, kind: WoundKind, power: number, base: number): number {
+    const cover = this.armourAt(p, dir);
+    if (!cover) return super.bladeHit(p, dir, kind, power, base);
+    this.wearOut(cover, 8 * power, cover === 'vest' ? 'Coup arrêté par le gilet' : 'Coup arrêté par le casque');
+    return super.bladeHit(p, dir, 'blunt', power * 0.3, base * 0.5);
+  }
   /** Never fully stuck: with both legs broken the player still drags himself along. */
   get moveFactor(): number { const m = super.moveFactor; return m === 0 ? 0.25 : m; }
   /** A hand on the wound only when both hands are free. */
@@ -67,7 +134,7 @@ export class Player extends Actor {
     const p = new Player(scene, model, spawn, PLAYER.maxHealth);
     p.shadows = shadows;
     p.modelUrl = url;
-    applyOutfit(scene, model, loadOutfit(url));
+    p.dress();
     p.spawn = spawn.clone();
     onProgress('Chargement des armes…');
     p.guns = await Promise.all(WEAPONS.map((w) => (w.model ? makeGun(scene, shadows, w) : Promise.resolve(null))));
@@ -90,7 +157,7 @@ export class Player extends Actor {
     old.body.dispose(false, false); // materials are shared with other copies of the model
     this.model = m;
     this.modelUrl = url;
-    applyOutfit(m.body.getScene(), m, loadOutfit(url));
+    this.dress();
     this.anim = new Animator(m.groups);
     this.anim.play('Idle');
     this.wounds = [];
@@ -192,7 +259,7 @@ export class Player extends Actor {
     if (this.cover) {
       // in cover: only slide along it, crouched; stepping back leaves it
       const n = this.cover, away = -(this.wish.x * n.x + this.wish.z * n.z);
-      if (amount > 0.05 && away > 0.7) this.cover = null;
+      if ((amount > 0.05 && away > 0.4) || (amount > 0.05 && sprint()) || !this.coverStillThere()) this.cover = null; // walked away, ran off, or past the end of it
       else { const along = this.wish.subtract(n.scale(this.wish.x * n.x + this.wish.z * n.z)); this.wish.copyFrom(along); speed = Math.min(speed, 1.2); }
     }
     if (this.action?.lockMove) speed = 0;
@@ -340,6 +407,16 @@ export class Player extends Actor {
     this.combatT = 0;
   }
 
+  /** Is the car / wall still right next to us? (Sliding past its end leaves the cover.) */
+  private coverStillThere(): boolean {
+    const n = this.cover;
+    if (!n) return false;
+    const engine = this.model.body.getScene().getPhysicsEngine() as PhysicsEngineV2;
+    const from = this.cc.getPosition().add(new Vector3(0, 0.6 - PLAYER.height / 2, 0)); // the capsule: right even just after the snap
+    engine.raycastToRef(from, from.add(n.scale(1.1)), this.coverRay, { collideWith: NOT_CHARS });
+    return this.coverRay.hasHit;
+  }
+
   /** Looks for a car / a wall next to the player (camera side first) and crouches behind it. */
   private takeCover(camYaw: number): void {
     const engine = this.model.body.getScene().getPhysicsEngine() as PhysicsEngineV2;
@@ -396,6 +473,8 @@ export class Player extends Actor {
   hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {
     if (!this.alive || this.driving) return;
     if (dir.lengthSquared() > 0.01) this.lastHitDir = dir.normalizeToNew();
+    // fists and kicks on the helmet / the vest: softened
+    if (kind === 'melee' && _point) { const c = this.armourAt(_point, dir); if (c) damage *= c === 'helmet' ? 0.45 : 0.75; }
     // guard up: the arms take most of a blow from the front, part of one from the side, nothing from behind
     if (kind === 'melee' && this.guarding && this.alive) {
       const facing = Vector3.Dot(dir, this.forward); // -1: the blow comes from straight ahead
@@ -426,6 +505,9 @@ export class Player extends Actor {
 
   respawn(): void {
     this.health = this.maxHealth;
+    this.armour = { vest: 0, helmet: 0 }; // dead: the armour stays behind
+    saveArmour(this.armour);
+    this.dress();
     this.action = null;
     this.deadT = 0;
     this.cc.setPosition(this.spawn.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
