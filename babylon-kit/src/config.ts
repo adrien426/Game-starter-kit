@@ -265,8 +265,8 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['bmx', 27.0, -16.5, 0],
   ['bmx', -8.4, 70, 0],
   // the military corner of the airfield
-  ['wolverine', -200, 243, Math.PI / 2],
-  ['military', -186, 243, Math.PI / 2],
+  ['wolverine', -205, 216, Math.PI / 2],
+  ['military', -190, 216, Math.PI / 2],
   ['sonic', -60, 3.4, Math.PI / 2],
   ['vespa', -8.4, -30, Math.PI],
   ['spy', 8.4, 60, 0],
@@ -332,7 +332,7 @@ export const PLANES: Record<string, PlaneType> = {
 export const AIRPORT = { x0: -280, x1: -40, z: 270, width: 30 };
 export const PLANE_SPAWNS: [string, number, number, number][] = [
   ['saab', -262, 270, Math.PI / 2], // at the start of the runway, facing east
-  ['cub', -235, 245, Math.PI / 2], // on the apron
+  ['cub', -240, 238, Math.PI / 2], // on the apron, facing east (the runway is just north)
 ];
 
 export const HELI = {
