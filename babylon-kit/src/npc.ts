@@ -1,5 +1,7 @@
 // NPCs: they walk around; when attacked, fighters punch back, the shooter
 // keeps its distance and shoots, civilians run away. Gunshots scare them.
+// The people of the city get a character at random (again each time they come back):
+// most run away, some fight back with their fists, a few pull out a hidden pistol and shoot.
 import { Scene, Vector3, ShadowGenerator } from '@babylonjs/core';
 import { NPC, WEAPONS, PLAYER } from './config';
 import { Actor, HitKind, loadCharacter } from './character';
@@ -31,6 +33,28 @@ export class Npc extends Actor {
   aimW = 0;
   deadT = 0;
   enemy: Actor | null = null;
+  /** A person of the city (random character), not a cop nor the boxer. */
+  citizen = false;
+  /** Carries the gun in sight (soldier, police); the others hide it until they need it. */
+  openCarry = false;
+  /** 0..1: a brave fighter does not run away from a gun. */
+  brave = Math.random();
+
+  /** Makes it a person of the city: a hidden pistol, a character drawn at random. */
+  async makeCitizen(scene: Scene, shadows: ShadowGenerator | null): Promise<void> {
+    this.citizen = true;
+    this.openCarry = this.role === 'shooter'; // the soldier keeps his rifle-like pistol in hand
+    if (!this.gun) this.gun = await makeGun(scene, shadows, WEAPONS.find((w) => w.id === 'pistol')!);
+    this.rollTemper();
+  }
+
+  /** Who is this person? Most run away, some punch back, a few shoot. */
+  private rollTemper(): void {
+    if (!this.citizen || this.openCarry) return;
+    const r = Math.random();
+    this.role = r < 0.45 ? 'civilian' : r < 0.78 ? 'fighter' : 'shooter';
+    this.brave = Math.random();
+  }
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, url: string, role: Role, x: number, z: number): Promise<Npc> {
     const model = await loadCharacter(scene, shadows, url);
@@ -251,7 +275,13 @@ export class Npc extends Actor {
       const clip = head ? (damage > 25 ? 'MediumHitToHead' : 'LightHitToHead') : Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit';
       this.startAction(clip, { speed: 1.4, dur: 0.6, lockMove: true });
     }
-    if (from && !(from instanceof Npc)) this.fight(from); // a stray NPC bullet does not start a feud
+    if (from && !(from instanceof Npc)) {
+      // a stray NPC bullet does not start a feud. Fists against a gun: only the brave ones stay;
+      // badly hurt, almost everyone runs away (the cops do not)
+      const armedFoe = (from as Player).armed === true;
+      const scared = this.citizen && ((this.role === 'fighter' && armedFoe && this.brave < 0.6) || (this.health < this.maxHealth * 0.3 && this.brave < 0.8));
+      if (scared) this.flee(from.feet); else this.fight(from);
+    }
     if (this.role === 'civilian') this.flee(from ? from.feet : this.feet.subtract(dir));
   }
 
@@ -282,6 +312,7 @@ export class Npc extends Actor {
     this.clearInjuries();
     this.downed = false;
     if (this.savedGun) { this.gun = this.savedGun; this.savedGun = null; }
+    this.rollTemper(); // someone else comes back
     this.cc.setPosition(this.home.add(new Vector3(0, PLAYER.height / 2 + 0.3, 0)));
     this.cc.setVelocity(Vector3.Zero());
     this.syncBody();
@@ -295,7 +326,8 @@ export class Npc extends Actor {
     if (!this.gun) return;
     const aiming = (this.state === 'fight' || this.state === 'arrest') && !this.action;
     this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);
-    const shown = this.alive && this.state !== 'off'; // an officer at the station: no gun lying around
+    // an officer at the station: no gun lying around; a hidden pistol only comes out to shoot
+    const shown = this.alive && this.state !== 'off' && (this.role === 'cop' || this.openCarry || (this.role === 'shooter' && this.state === 'fight'));
     this.gun.holder.setEnabled(shown);
     if (shown) this.placeHeldGun();
   }

@@ -11,8 +11,8 @@ import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { showAccessories } from './outfit';
-import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, clothesPad, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
+import { showAccessories, applyOutfit } from './outfit';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, clothesPad, armourStands, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -115,6 +115,7 @@ async function main(): Promise<void> {
   cars.push(...await Promise.all(PLANE_SPAWNS.map(([t, x, z, h]) => Plane.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
+  await Promise.all(npcs.map((n) => n.makeCitizen(scene, shadows))); // each one: runs away, punches back or shoots
   // the police: cars in front of the station, officers waiting inside (hidden until called)
   const policeCars = await Promise.all(POLICE.station.cars.map(([x, z, h]) => Car.create(scene, shadows, 'police', x, z, h)));
   cars.push(...policeCars);
@@ -341,7 +342,14 @@ async function main(): Promise<void> {
     }
     // pads that take you somewhere (gun shop <-> shooting range)
     const onPad = driving ? undefined : pads.find((pd) => Math.hypot(pd.at.x - pp.x, pd.at.z - pp.z) < 0.9);
-    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : onPad ? onPad.label : '';
+    const armourPick = inShop ? armourStands.find((a) => Math.hypot(a.at.x - pp.x, a.at.z - pp.z) < 0.8) : undefined;
+    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : armourPick ? armourPick.name : onPad ? onPad.label : '';
+    if (armourPick && wasPressed('KeyF')) {
+      const had = player.armour[armourPick.kind] >= 100;
+      player.giveArmour(armourPick.kind);
+      map?.showToast(had ? `${armourPick.name} : déjà neuf` : `${armourPick.name} équipé : il te protège des balles !`);
+      clearPressed();
+    }
     if (onPad && wasPressed('KeyF')) {
       player.cc.setPosition(onPad.to.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
       player.cc.setVelocity(Vector3.Zero());
@@ -586,6 +594,7 @@ async function main(): Promise<void> {
   });
 
   // ------------------------------------------------------------ HUD
+  const armourBox = $('armour'), armourBar = $('armour-bar'), helmetBar = $('helmet-bar');
   const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), zoomBtn = document.querySelector('.zoom-btn') as HTMLElement, zoomLabel = $('zoom-label'), hurtFx = $('hurt'), injBox = $('injuries'), hitBox = $('hitinfo');
   let injKey = '';
   let hurtFlash = 0, hitMark = 0;
@@ -593,6 +602,9 @@ async function main(): Promise<void> {
   player.events.onHitTarget = () => { hitMark = 0.15; };
   const updateHud = (dt: number) => {
     healthBar.style.width = `${(player.health / player.maxHealth) * 100}%`;
+    armourBox.hidden = player.armour.vest <= 0 && player.armour.helmet <= 0;
+    armourBar.style.width = `${player.armour.vest}%`;
+    helmetBar.style.width = `${player.armour.helmet}%`;
     healthBar.style.background = player.health < 30 ? '#e53935' : '#66bb6a';
     const w = player.weapon, a = player.ammo[player.weaponIndex];
     const text = w.model && !w.melee ? `${w.name} · ${player.reloadT > 0 ? 'recharge…' : `${a.mag} / ${a.reserve}`}` : `${w.name} · clic : frapper, C : pied`;
@@ -657,6 +669,7 @@ async function main(): Promise<void> {
   // test hooks
   (window as any).__weapons = WEAPONS;
   (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, CURL, fireBullet, meleeHit, hitInfo, get driving() { return driving; } };
+  (window as any).__outfit = { apply: applyOutfit };
 }
 
 main().catch((e) => {

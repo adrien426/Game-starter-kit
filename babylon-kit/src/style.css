@@ -57,6 +57,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 @keyframes starsFlash { 50% { color: #fff; transform: translateX(-50%) scale(1.25); } }
 .health { width: 200px; height: 12px; border-radius: 6px; background: #0008; overflow: hidden; border: 1px solid #fff4; }
 #health-bar { height: 100%; width: 100%; background: #66bb6a; transition: width .15s; }
+#armour { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; }
+#armour[hidden] { display: none; }
+#status .health.armour { width: 80px; height: 8px; }
+#armour-bar, #helmet-bar { height: 100%; width: 0; background: #42a5f5; transition: width .15s; }
 #weapon { font-weight: 700; text-shadow: 0 1px 3px #000; }
 
 /* mini-map: bottom left on a computer, top left on a phone */

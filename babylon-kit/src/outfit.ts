@@ -1,9 +1,10 @@
 // Clothes: the colour of the top, the trousers and the shoes, and accessories
 // (cap, hat, sunglasses) made here and fixed to the head. Kept per character
 // in localStorage ("kit-outfit-<model>").
-import { Scene, Vector3, Color3, PBRMaterial, MeshBuilder, TransformNode, Quaternion, AbstractMesh, Mesh, StandardMaterial } from '@babylonjs/core';
+import { Scene, Vector3, Color3, PBRMaterial, MeshBuilder, TransformNode, Quaternion, AbstractMesh, Mesh } from '@babylonjs/core';
 import { SETTINGS } from './config';
 import type { CharacterModel } from './character';
+import { wearsHelmet, showHelmet } from './armour';
 
 export type Part = 'top' | 'pants' | 'shoes';
 export type Accessory = 'none' | 'cap' | 'hat' | 'glasses' | 'capGlasses';
@@ -48,52 +49,70 @@ export function applyOutfit(scene: Scene, model: CharacterModel, o: Outfit): voi
   // accessories on the head
   accRoot?.dispose(false, true);
   accRoot = null;
-  if (o.acc === 'none') return;
+  // the helmet goes instead of a cap or a hat (glasses stay)
+  const acc: Accessory = wearsHelmet() ? (o.acc === 'glasses' || o.acc === 'capGlasses' ? 'glasses' : 'none') : o.acc;
+  if (acc === 'none') return;
+  o = { ...o, acc };
   const head = model.nodes.get('Head'), top = model.nodes.get('HeadTop_End');
   if (!head) return;
-  head.computeWorldMatrix(true); top?.computeWorldMatrix(true);
-  const hp = head.getAbsolutePosition(), tp = top ? top.getAbsolutePosition() : hp.add(new Vector3(0, 0.2, 0));
-  const size = Math.max(0.12, Vector3.Distance(hp, tp)); // base of the skull -> top of the head
+  // Built straight in the head bone's own space (Mixamo: +Y up the skull, +Z where the face looks,
+  // metres): no world matrix needed, so it is right even before the first frame or mid-animation.
+  // sizes in metres for a 23 cm head (Head bone -> HeadTop_End), scaled for other heads
+  const k = Math.max(0.15, top ? top.position.length() : 0.23) / 0.23;
   const root = new TransformNode('accessories', scene);
-  const body = model.body; body.computeWorldMatrix(true);
-  // a "head frame" (up = skull axis, forward = where the body faces), then parented to the head bone
-  const up = tp.subtract(hp).normalize();
-  const f0 = Vector3.TransformNormal(new Vector3(0, 0, 1), body.getWorldMatrix()).normalize();
-  const right = Vector3.Cross(up, f0).normalize();
-  const fwd = Vector3.Cross(right, up).normalize();
-  root.position.copyFrom(hp);
-  root.rotationQuaternion = Quaternion.FromLookDirectionLH(fwd.negate(), up) // this helper points -Z at the direction given;
+  root.parent = head;
+  root.scaling.setAll(k);
   const mat = new PBRMaterial('accMat', scene);
-  mat.albedoColor = Color3.FromHexString(o.accColor).toLinearSpace(); mat.roughness = 0.7; mat.metallic = 0;
-  const dark = new StandardMaterial('glassesMat', scene);
-  dark.diffuseColor = new Color3(0.02, 0.02, 0.03); dark.specularColor = new Color3(0.6, 0.6, 0.6);
-  const add = (m: Mesh, mt: PBRMaterial | StandardMaterial) => { m.material = mt; m.parent = root; m.isPickable = false; return m; };
-  const crown = size * 0.95; // top of the head above the base
+  mat.albedoColor = Color3.FromHexString(o.accColor).toLinearSpace(); mat.roughness = 0.75; mat.metallic = 0;
+  mat.backFaceCulling = false;
+  const dark = new PBRMaterial('glassesMat', scene);
+  dark.albedoColor = new Color3(0.01, 0.01, 0.012); dark.roughness = 0.08; dark.metallic = 0.2;
+  dark.backFaceCulling = false;
+  const frame = new PBRMaterial('glassesFrame', scene);
+  frame.albedoColor = new Color3(0.02, 0.02, 0.02); frame.roughness = 0.4;
+  const add = (m: Mesh, mt: PBRMaterial) => { m.material = mt; m.parent = root; m.isPickable = false; return m; };
   if (o.acc === 'cap' || o.acc === 'capGlasses') {
-    const dome = add(MeshBuilder.CreateSphere('capDome', { diameter: size * 1.18, segments: 12, slice: 0.5 }, scene), mat);
-    dome.position.set(0, crown * 0.62, -size * 0.04);
-    const visor = add(MeshBuilder.CreateCylinder('capVisor', { diameter: size * 1.0, height: 0.012, tessellation: 16, arc: 0.5 }, scene), mat);
-    visor.position.set(0, crown * 0.6, size * 0.36); visor.rotation.y = -Math.PI / 2; visor.rotation.x = 0.12;
+    // crown: a half sphere hugging the skull down to the forehead
+    const dome = add(MeshBuilder.CreateSphere('capDome', { diameterX: 0.222, diameterY: 0.27, diameterZ: 0.262, segments: 20, slice: 0.5 }, scene), mat);
+    dome.position.set(0, 0.112, 0.022);
+    const button = add(MeshBuilder.CreateSphere('capButton', { diameter: 0.018, segments: 6 }, scene), mat);
+    button.position.set(0, 0.25, 0.022);
+    // visor: half a flat disc sticking out over the eyes, a little bent down
+    const visor = add(MeshBuilder.CreateDisc('capVisor', { radius: 0.095, arc: 0.5, tessellation: 24 }, scene), mat);
+    visor.scaling.y = 0.8;
+    visor.rotation.x = Math.PI / 2 - 0.12; // flat, the half disc toward the face side
+    visor.position.set(0, 0.12, 0.12);
   }
   if (o.acc === 'hat') {
-    const brim = add(MeshBuilder.CreateCylinder('hatBrim', { diameter: size * 1.8, height: 0.015, tessellation: 24 }, scene), mat);
-    brim.position.set(0, crown * 0.68, 0);
-    const crownM = add(MeshBuilder.CreateCylinder('hatCrown', { diameterTop: size * 0.95, diameterBottom: size * 1.12, height: size * 0.75, tessellation: 20 }, scene), mat);
-    crownM.position.set(0, crown * 0.68 + size * 0.37, 0);
+    const brim = add(MeshBuilder.CreateCylinder('hatBrim', { diameter: 0.34, height: 0.008, tessellation: 32 }, scene), mat);
+    brim.position.set(0, 0.155, 0.02);
+    const crown = add(MeshBuilder.CreateCylinder('hatCrown', { diameterTop: 0.2, diameterBottom: 0.235, height: 0.13, tessellation: 28 }, scene), mat);
+    crown.position.set(0, 0.155 + 0.065, 0.02);
+    const band = add(MeshBuilder.CreateCylinder('hatBand', { diameter: 0.237, height: 0.025, tessellation: 28 }, scene), frame);
+    band.position.set(0, 0.17, 0.02);
   }
   if (o.acc === 'glasses' || o.acc === 'capGlasses') {
-    for (const s of [-1, 1]) {
-      const lens = add(MeshBuilder.CreateDisc('lens', { radius: size * 0.17, tessellation: 14 }, scene), dark);
-      lens.position.set(s * size * 0.19, size * 0.47, size * 0.43); lens.rotation.y = Math.PI;
+    for (const sx of [-1, 1]) {
+      const lens = add(MeshBuilder.CreateDisc('lens', { radius: 0.022, tessellation: 18 }, scene), dark);
+      lens.scaling.y = 0.8;
+      lens.position.set(sx * 0.031, 0.095, 0.128);
+      lens.rotation.y = Math.PI + sx * 0.12; // facing forward, following the face curve
+      const rim = add(MeshBuilder.CreateTorus('rim', { diameter: 0.046, thickness: 0.004, tessellation: 18 }, scene), frame);
+      rim.scaling.z = 0.8;
+      rim.rotation.x = Math.PI / 2;
+      rim.position.copyFrom(lens.position);
+      const arm = add(MeshBuilder.CreateBox('arm', { width: 0.004, height: 0.006, depth: 0.11 }, scene), frame);
+      arm.position.set(sx * 0.07, 0.097, 0.075);
+      arm.rotation.y = sx * 0.12;
     }
-    const bridge = add(MeshBuilder.CreateBox('bridge', { width: size * 0.18, height: 0.008, depth: 0.008 }, scene), dark);
-    bridge.position.set(0, size * 0.5, size * 0.45);
+    const bridge = add(MeshBuilder.CreateBox('bridge', { width: 0.02, height: 0.004, depth: 0.004 }, scene), frame);
+    bridge.position.set(0, 0.1, 0.13);
   }
-  root.setParent(head);
   accRoot = root;
 }
 
 /** First-person aim: the camera is at the eyes, a cap visor would be in the way. */
 export function showAccessories(on: boolean): void {
+  showHelmet(on);
   if (accRoot && accRoot.isEnabled(false) !== on) accRoot.setEnabled(on);
 }
