@@ -12,7 +12,7 @@ import {
 } from '@babylonjs/core';
 import { PLANES, PlaneType, NOT_CHARS, PHYSICS } from './config';
 import { Vehicle, VehicleControls, makeBlocker } from './vehicle';
-import { effects } from './combat';
+import { Damage } from './damage';
 
 const UP = new Vector3(0, 1, 0);
 const FWD = new Vector3(0, 0, 1);
@@ -37,7 +37,8 @@ export class Plane implements Vehicle {
   private prop?: TransformNode;
   private ray = new PhysicsRaycastResult();
   private lastV = 0;
-  private smokeT = 0;
+  /** Dents and smoke, like the cars. */
+  damage!: Damage;
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, type: string, x: number, z: number, heading: number): Promise<Plane> {
     const p = new Plane();
@@ -87,6 +88,7 @@ export class Plane implements Vehicle {
     p.chassis = chassis;
     p.body = b;
     p.blocker = makeBlocker(scene, chassis, shapes());
+    p.damage = new Damage(root, chassis, (n) => n === p.prop, new Vector3(0, fy1 * 0.8, L * 0.3), L * 0.5);
     return p;
   }
 
@@ -112,14 +114,12 @@ export class Plane implements Vehicle {
     this.speed = vF;
     this.blocker.setTargetTransform(this.chassis.position, this.chassis.rotationQuaternion!);
 
-    // crash: a big loss of speed in one step (it hit something hard)
+    // bumps dent it; a big loss of speed in one step (it hit something hard) = crash
     const sp = v.length();
-    if (!this.crashed && this.lastV > 22 && this.lastV - sp > 14) { this.crashed = true; this.power = 0; this.onCrash(this.lastV); }
+    this.damage.check(v);
+    this.damage.update();
+    if (!this.crashed && this.lastV > 22 && this.lastV - sp > 14) { this.crashed = true; this.power = 0; this.damage.value = 1; this.damage.hit(v.normalizeToNew(), 30); this.onCrash(this.lastV); }
     this.lastV = sp;
-    if (this.crashed) {
-      this.smokeT -= dt;
-      if (this.smokeT <= 0) { this.smokeT = 0.15; effects.burst(com.add(UP.scale(1)), 'dust'); }
-    }
 
     // throttle lever and propeller
     const thr = ctl?.throttle ?? 0;
@@ -204,6 +204,7 @@ export class Plane implements Vehicle {
     this.body.setLinearVelocity(Vector3.Zero());
     this.body.setAngularVelocity(Vector3.Zero());
     this.crashed = false;
+    this.damage.repair();
     this.power = 0;
     this.lastV = 0;
     scene.onAfterPhysicsObservable.addOnce(() => { this.body.disablePreStep = true; });

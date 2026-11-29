@@ -7,6 +7,7 @@ import {
 } from '@babylonjs/core';
 import { HELI, NOT_CHARS, PHYSICS } from './config';
 import { Vehicle, VehicleControls, makeBlocker } from './vehicle';
+import { Damage } from './damage';
 
 const UP = new Vector3(0, 1, 0);
 const FWD = new Vector3(0, 0, 1);
@@ -26,6 +27,9 @@ export class Heli implements Vehicle {
   private tail?: TransformNode;
   private lift = 0; // model origin above the skids
   private com = new Vector3(); // centre of mass, chassis space
+  /** Dents and smoke, like the cars; a wrecked helicopter loses its lift. */
+  damage!: Damage;
+  onCrash: (hard: number) => void = () => {};
 
   static async create(scene: Scene, shadows: ShadowGenerator | null): Promise<Heli> {
     const h = new Heli();
@@ -36,6 +40,8 @@ export class Heli implements Vehicle {
     const find = (n: string) => root.getDescendants(false).find((x: Node) => x.name === n) as TransformNode | undefined;
     h.rotor = find('rotor');
     h.tail = find('tail');
+    // the glTF loader turns nodes with a quaternion: drop it so .rotation (the spin) is used
+    for (const n of [h.rotor, h.tail]) if (n?.rotationQuaternion) { n.rotation = n.rotationQuaternion.toEulerAngles(); n.rotationQuaternion = null; }
     // the model's PAINT is a placeholder colour: real paint (white, glossy)
     const paint = new PBRMaterial('heliPaint', scene);
     paint.albedoColor = Color3.FromHexString('#e9edf1').toLinearSpace();
@@ -90,6 +96,7 @@ export class Heli implements Vehicle {
     h.chassis = chassis;
     h.body = b;
     h.blocker = makeBlocker(scene, chassis, shapes());
+    h.damage = new Damage(root, chassis, (n) => n === h.rotor || n === h.tail, new Vector3(0, h.lift + max.y * 0.8, (cabinZ0 + max.z) / 2 - 0.5), Math.max(size.x, size.z) * 0.5);
     return h;
   }
 
@@ -114,7 +121,11 @@ export class Heli implements Vehicle {
     if (this.rotor) this.rotor.rotation.y += this.rotorSpeed * 28 * dt;
     if (this.tail) this.tail.rotation.x += this.rotorSpeed * 45 * dt;
     this.blocker.setTargetTransform(this.chassis.position, this.chassis.rotationQuaternion!);
-    const power = Math.max(0, (this.rotorSpeed - 0.35) / 0.65); // lift only once the rotor is fast
+    const hard = this.damage.check(v);
+    if (hard) this.onCrash(hard);
+    this.damage.update();
+    // a damaged helicopter lifts less (wrecked: it cannot fly any more)
+    const power = Math.max(0, (this.rotorSpeed - 0.35) / 0.65) * (this.damage.value >= 1 ? 0 : 1 - this.damage.value * 0.35);
     if (power <= 0) return;
 
     const m = HELI.mass;
@@ -139,6 +150,7 @@ export class Heli implements Vehicle {
 
   reset(scene: Scene): void {
     const yaw = this.yaw;
+    this.damage.repair();
     this.body.disablePreStep = false;
     this.chassis.position.y += 1.5;
     this.chassis.rotationQuaternion = Quaternion.FromEulerAngles(0, yaw, 0);

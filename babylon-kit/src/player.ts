@@ -332,16 +332,19 @@ export class Player extends Actor {
     const at = (r: number, u: number, fw: number) => chest.add(right.scale(r)).add(up.scale(u)).add(f.scale(fw));
     const s = this.swingSide;
     // [guard, wind-up, end of the cut] (right, up, forward from the chest) and the arc centre
+    // the hands always stay in front of the body (never behind the head)
     const K = id === 'bat'
-      ? { guard: [0.22, 0.05, 0.12], wind: [0.42 * s, 0.18, -0.15], end: [-0.42 * s, 0.02, 0.38], c: [0, 0, -0.2] }
+      ? { guard: [0.16, -0.08, 0.24], wind: [0.3 * s, 0.02, 0.12], end: [-0.32 * s, -0.08, 0.42], c: [0, -0.05, -0.15] }
       : id === 'knife'
-        ? { guard: [0.2, -0.15, 0.28], wind: [0.22, -0.05, 0.08], end: [0.06, 0.08, 0.62], c: [0.1, -0.05, -0.3] }
-        : { guard: [0.15, -0.12, 0.32], wind: [0.32 * s, 0.38, 0.02], end: [-0.3 * s, -0.4, 0.42], c: [0, 0, -0.15] };
+        ? { guard: [0.2, -0.15, 0.28], wind: [0.22, -0.05, 0.12], end: [0.06, 0.05, 0.6], c: [0.1, -0.05, -0.3] }
+        : { guard: [0.05, -0.28, 0.36], wind: [0.18 * s, 0.12, 0.28], end: [-0.18 * s, -0.36, 0.42], c: [0, -0.1, -0.1] };
     const C = at(K.c[0], K.c[1], K.c[2]);
     const P = (k: number[]) => at(k[0], k[1], k[2]);
     // the guard: blade up and forward (katana, knife), bat resting back on the shoulder
-    const guardDir = id === 'bat' ? up.add(f.scale(-0.5)).add(right.scale(0.15)).normalize() : up.scale(id === 'knife' ? 0.3 : 0.9).add(f).normalize();
+    // the guard: katana held in front, point up toward the opponent; bat upright by the right shoulder; knife forward
+    const guardDir = id === 'bat' ? up.add(f.scale(-0.2)).add(right.scale(0.3)).normalize() : up.scale(id === 'knife' ? 0.3 : 0.8).add(f).normalize();
     let hand = P(K.guard), dir = guardDir;
+    const windDir = id === 'knife' ? f : up.scale(1.2).add(right.scale(0.5 * s)).add(f.scale(-0.15)).normalize(); // raised, not thrown back
     if (this.swingT >= 0) {
       const u = this.swingT / this.swingDur;
       const arc = (a: Vector3, b: Vector3, t: number) => { // around C, so the blade sweeps a circle
@@ -353,11 +356,11 @@ export class Player extends Actor {
       if (u < 0.3) { // wind-up
         const t = smooth(u / 0.3);
         hand = Vector3.Lerp(P(K.guard), P(K.wind), t);
-        dir = Vector3.Lerp(guardDir, out(P(K.wind)).add(up.scale(id === 'knife' ? 0 : 0.4)).normalize(), t).normalize();
+        dir = Vector3.Lerp(guardDir, windDir, t).normalize();
       } else if (u < 0.62) { // the cut: fast
         const t = smooth((u - 0.3) / 0.32);
         hand = id === 'knife' ? Vector3.Lerp(P(K.wind), P(K.end), t) : arc(P(K.wind), P(K.end), t);
-        dir = id === 'knife' ? f : out(hand);
+        dir = id === 'knife' ? f : Vector3.Lerp(windDir, out(P(K.end)), t).normalize(); // the blade sweeps from up to down-across
       } else { // back to the guard
         const t = smooth((u - 0.62) / 0.38);
         hand = Vector3.Lerp(P(K.end), P(K.guard), t);
@@ -366,8 +369,9 @@ export class Player extends Actor {
     }
     const elbowDown = up.scale(-0.7);
     this.ik2('RightArm', 'RightForeArm', 'RightHand', hand, elbowDown.add(right.scale(0.7)));
-    const grip = this.gripHand('Right', dir); // the handle across the palm
+    this.gripHand('Right', dir); // the handle across the palm
     this.curlHand('Right'); // fingers closed on it
+    const grip = this.fistCenter('Right'); // the handle goes through the fist
     if (id !== 'knife') { // the other hand just below on the handle: aim the wrist, see where the palm lands, correct
       const low = grip.subtract(dir.scale(0.095));
       let target = low.subtract(grip.subtract(this.bonePos('RightHand')));

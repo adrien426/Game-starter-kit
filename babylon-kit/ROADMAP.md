@@ -23,6 +23,8 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Batte, katana, couteau bien tenus (poing fermé sur le manche, deux mains)
 - [x] BMX
 - [x] **Véhicules du Drive, étape 2** : yacht (bout du ponton), superyacht de 46 m ancré au large, sous-marin qui plonge jusqu'à 30 m (Maj / « Plonger », Espace / « Monter ») ; la mer devient profonde au large, avec rochers, coraux, algues et une épave avec un coffre 💰
+- [x] Hélicoptère : l'hélice tourne ; hélicoptère et avions s'abîment comme les voitures (bosses, fumée grise puis noire ; très abîmé, l'hélicoptère ne vole plus) ; R répare
+- [x] Dans l'eau profonde on remonte vite à la surface ; mains fermées sur le manche, gestes du katana / de la batte devant le corps
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine

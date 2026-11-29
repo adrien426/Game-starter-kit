@@ -434,7 +434,8 @@ export class Actor {
       this.desired.copyFrom(wish);
       if (this.desired.length() > 1.8) this.desired.normalize().scaleInPlace(1.8);
       out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
-      out.y = Math.max(-1.5, Math.min(1.5, (depth - 1.2) * 3));
+      // the body floats: deep down it comes back up fast (about 5 m/s), at the surface it settles
+      out.y = Math.max(-1.5, Math.min(depth > 3 ? 5 : 1.5, (depth - 1.2) * 3));
       cc.setVelocity(out);
       cc.integrate(dt, support, Vector3.ZeroReadOnly);
       this.velocity.copyFrom(out);
@@ -681,6 +682,15 @@ export class Actor {
     const across = this.bonePos(side + 'HandIndex1').subtract(this.bonePos(side + 'HandPinky1'));
     const normal = Vector3.Cross(m.subtract(h), across).normalize().scale(side === 'Right' ? CURL.palm : -CURL.palm);
     return Vector3.Lerp(h, m, 0.75).add(normal.scale(0.03));
+  }
+
+  /** Inside of a closed fist (after curlHand): where a handle passes. */
+  fistCenter(side: 'Left' | 'Right'): Vector3 {
+    const names = ['Index1', 'Pinky1', 'Middle2', 'Ring2'].map((n) => side + 'Hand' + n).filter((n) => this.model.nodes.has(n));
+    if (!names.length) return this.bonePos(side + 'Hand');
+    const c = Vector3.Zero();
+    for (const n of names) c.addInPlace(this.bonePos(n));
+    return c.scale(1 / names.length);
   }
 
   bendSpine(pitch: number, bones = ['Spine1', 'Spine2']): void {

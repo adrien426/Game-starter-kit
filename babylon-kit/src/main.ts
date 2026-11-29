@@ -143,6 +143,14 @@ async function main(): Promise<void> {
       };
       continue;
     }
+    if (c instanceof Heli) {
+      c.onCrash = (hard) => {
+        if (c !== driving) return;
+        cam.shake = Math.max(cam.shake, Math.min(1, hard / 15));
+        if (hard > 8) player.crashHurt((hard - 8) * 4);
+      };
+      continue;
+    }
     if (!(c instanceof Car)) continue;
     c.onCrash = (hard) => {
       if (c !== driving) return;
