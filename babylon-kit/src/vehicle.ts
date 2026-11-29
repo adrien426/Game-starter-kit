@@ -3,7 +3,7 @@
 import {
   Scene, Vector3, Quaternion, TransformNode, AssetContainer, LoadAssetContainerAsync, ShadowGenerator,
   PhysicsBody, PhysicsMotionType, PhysicsShapeContainer, PhysicsShapeBox, PhysicsRaycastResult, PhysicsEngineV2,
-  PBRMaterial, Color3, Color4, Material, Node, AbstractMesh, MeshBuilder, Mesh, Matrix, VertexBuffer, VertexData, ParticleSystem,
+  PBRMaterial, Color3, Color4, Material, Node, AbstractMesh, MeshBuilder, Mesh, Matrix, VertexBuffer, VertexData, ParticleSystem, PointLight,
 } from '@babylonjs/core';
 import { sfx, effects, particleTexture } from './combat';
 import { bulletHole, pickVehicle, makeFire, explosion } from './damage';
@@ -543,6 +543,47 @@ export class Car implements Vehicle {
     this.smoke.color2 = new Color4(c * 0.8, c * 0.8, c * 0.8, 0.35 + 0.3 * k);
     this.smoke.colorDead = new Color4(c, c, c, 0);
     this.smoke.emitRate = 8 + 40 * k;
+  }
+
+  // ------------------------------------------------------------ police / AI
+  /** Controls given by a computer driver (police), used when nobody drives it. */
+  ai: VehicleControls | null = null;
+  private sirenParts: { red: Mesh; blue: Mesh; light: PointLight } | null = null;
+
+  /** Puts the car somewhere else at once (police: from the station to the road). */
+  teleport(x: number, z: number, heading: number): void {
+    const scene = this.chassis.getScene();
+    this.body.disablePreStep = false;
+    this.chassis.position.set(x, 0.3, z);
+    this.chassis.rotationQuaternion = Quaternion.FromEulerAngles(0, heading, 0);
+    this.body.setLinearVelocity(Vector3.Zero());
+    this.body.setAngularVelocity(Vector3.Zero());
+    this.prevV.setAll(0);
+    this.skipImpact = 10;
+    scene.onAfterPhysicsObservable.addOnce(() => { this.body.disablePreStep = true; });
+  }
+
+  /** Light bar on the roof: red and blue, flashing (t = time). */
+  siren(on: boolean, t = 0): void {
+    if (!this.sirenParts) {
+      if (!on) return;
+      const scene = this.chassis.getScene();
+      const mk = (name: string, c: Color3, x: number) => {
+        const m = MeshBuilder.CreateBox(name, { width: 0.42, height: 0.12, depth: 0.22 }, scene);
+        const mat = new PBRMaterial(name, scene); mat.albedoColor = c.scale(0.4); mat.emissiveColor = c;
+        m.material = mat; m.parent = this.lean; m.position.set(x, this.roof + 0.02, -0.1); m.isPickable = false;
+        return m;
+      };
+      const light = new PointLight('sirenLight', new Vector3(0, this.roof + 0.4, 0), scene);
+      light.parent = this.lean; light.range = 18; light.intensity = 0;
+      this.sirenParts = { red: mk('sirenRed', new Color3(1, 0.05, 0.05), -0.24), blue: mk('sirenBlue', new Color3(0.1, 0.3, 1), 0.24), light };
+    }
+    const { red, blue, light } = this.sirenParts;
+    const phase = Math.floor(t * 6) % 2 === 0;
+    (red.material as PBRMaterial).emissiveColor = on && phase ? new Color3(1, 0.05, 0.05) : new Color3(0.15, 0, 0);
+    (blue.material as PBRMaterial).emissiveColor = on && !phase ? new Color3(0.1, 0.3, 1) : new Color3(0, 0, 0.15);
+    light.intensity = on ? 6 : 0;
+    light.diffuse = phase ? new Color3(1, 0.1, 0.1) : new Color3(0.2, 0.3, 1);
   }
 
   // ------------------------------------------------------------ bullets

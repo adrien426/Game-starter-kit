@@ -12,12 +12,8 @@ export const QUALITY = (new URLSearchParams(location.search).get('quality') ?? S
 /** Characters the player can pick (pause menu / first start). */
 export const CHARACTERS = [
   { name: 'Adam', url: 'models/characters/adam.glb' },
-  { name: 'James', url: 'models/characters/james.glb' },
-  { name: 'Léa', url: 'models/characters/pnj_femme.glb' },
-  { name: 'Agent', url: 'models/characters/pnj_agent.glb' },
-  { name: 'Soldat', url: 'models/characters/pnj_soldat.glb' },
   { name: 'Lucia', url: 'models/characters/lucia.glb' }, // static model from the Drive, given the Mixamo skeleton (tools/characters/autorig.mjs)
-];
+]; // the others (James, Léa, Agent, Soldat...) are the people of the city (NPCS)
 
 export const PHYSICS = {
   gravity: -9.81,
@@ -459,6 +455,14 @@ export const NPCS: [string, 'fighter' | 'shooter' | 'civilian', number, number][
   ['models/characters/pnj_agent.glb', 'civilian', 18, -44],
   ['models/characters/pnj_femme.glb', 'civilian', 21, 12],
 ];
+
+/** Police: the station (where you end up when arrested), its cars, how long to hide to lose a star. */
+export const POLICE = {
+  station: { x0: 26, z0: -31, x1: 46, z1: -17, inside: [36, -24] as [number, number],
+    cars: [[30, -13, Math.PI / 2], [36, -13, Math.PI / 2], [42, -13, Math.PI / 2]] as [number, number, number][] },
+  officers: 8,
+  escapeTime: 15, // seconds far from the police for one star less
+};
 
 export const NPC = {
   maxHealth: 100,

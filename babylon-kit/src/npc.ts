@@ -7,8 +7,15 @@ import { meleeHit, fireBullet, castShot, sfx, effects, onNoise } from './combat'
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
 import type { Player } from './player';
 
-type Role = 'fighter' | 'shooter' | 'civilian';
-type State = 'wander' | 'flee' | 'fight' | 'dead';
+type Role = 'fighter' | 'shooter' | 'civilian' | 'cop';
+type State = 'wander' | 'flee' | 'fight' | 'dead' | 'arrest' | 'off';
+
+/** Shared with the police (police.ts): the wanted level, what happens on an arrest, who attacked whom. */
+export const npcPolice = {
+  wanted: 0,
+  onArrest: null as (() => void) | null,
+  onAttacked: null as ((victim: Npc, from: Actor | null, killed: boolean) => void) | null,
+};
 
 export class Npc extends Actor {
   role: Role = 'civilian';
@@ -31,7 +38,7 @@ export class Npc extends Actor {
     n.role = role;
     n.home = new Vector3(x, 0, z);
     n.yaw = Math.random() * 6.28;
-    if (role === 'shooter') n.gun = await makeGun(scene, shadows, WEAPONS.find((w) => w.id === 'pistol')!);
+    if (role === 'shooter' || role === 'cop') n.gun = await makeGun(scene, shadows, WEAPONS.find((w) => w.id === 'pistol')!);
     return n;
   }
 
@@ -40,8 +47,8 @@ export class Npc extends Actor {
     onNoise((pos, from) => {
       for (const n of npcs) {
         if (!n.alive || n === from || Vector3.Distance(n.feet, pos) > NPC.alertRadius) continue;
-        if (n.role === 'civilian') n.flee(pos);
-        else if (from && !(from instanceof Npc) && n.state !== 'fight' && Vector3.Distance(n.feet, from.feet) < NPC.alertRadius) n.fight(from);
+        // a gunshot: people run away. Only the one who is attacked (and is a tough guy) fights back
+        if (n.role !== 'cop' && n.state !== 'fight') n.flee(pos);
       }
     });
   }
@@ -60,13 +67,14 @@ export class Npc extends Actor {
   }
 
   step(dt: number, player: Player): void {
+    if (this.state === 'off') return; // a police officer not on duty
     this.hurtT += dt;
     this.stateT += dt;
     if (this.state === 'dead') {
       this.deadT += dt;
       this.tickAction(dt);
       if (!this.action && this.thenClip) { this.startAction(this.thenClip, { hold: true, lockMove: true }); this.thenClip = ''; }
-      if (this.deadT > NPC.respawnTime) this.respawn();
+      if (this.deadT > (this.role === 'cop' ? 15 : NPC.respawnTime)) { if (this.role === 'cop') this.offDuty(); else this.respawn(); }
       return;
     }
     let wish = Vector3.Zero();
@@ -78,7 +86,7 @@ export class Npc extends Actor {
       this.tickAction(dt);
       this.move(dt, Vector3.Zero());
       this.downT += dt;
-      if (this.downT > 45) this.respawn(); // taken away by the ambulance
+      if (this.downT > 45) { if (this.role === 'cop') this.offDuty(); else this.respawn(); } // taken away by the ambulance
       return;
     }
     this.downT = 0;
@@ -99,20 +107,65 @@ export class Npc extends Actor {
       const d = p.subtract(this.threat); d.y = 0;
       wish = d.normalize().scale(NPC.runSpeed);
       if (this.stateT > 7) { this.state = 'wander'; this.stateT = 0; this.home.copyFrom(p); }
+    } else if (this.state === 'arrest') {
+      wish = this.arrest(dt, player);
     } else if (this.state === 'fight') {
       const e = this.enemy;
-      const gone = !e || !e.alive || !e.enabled || Vector3.Distance(e.feet, p) > 35;
+      const cop = this.role === 'cop';
+      const gone = !e || !e.alive || (!e.enabled && !cop) || Vector3.Distance(e.feet, p) > (cop ? 90 : 35);
       if (gone) { if (this.stateT > 3) { this.state = 'wander'; this.stateT = 0; } }
       else if (this.role === 'fighter') wish = this.fightMelee(dt, e!);
+      else if (this.role === 'cop' && (e as Player).driving) { const d = e!.feet.subtract(p); d.y = 0; wish = d.length() > 8 ? d.normalize().scale(NPC.runSpeed) : Vector3.Zero(); this.fightGun(dt, e!, player); }
       else wish = this.fightGun(dt, e!, player);
     }
 
     if (this.action?.lockMove) wish = Vector3.Zero();
-    if (wish.lengthSquared() > 0.01 && !(this.state === 'fight' && this.role === 'shooter')) this.turnToward(Math.atan2(wish.x, wish.z), dt, 8);
+    if (wish.lengthSquared() > 0.01 && !(this.state === 'fight' && (this.role === 'shooter' || this.role === 'cop'))) this.turnToward(Math.atan2(wish.x, wish.z), dt, 8);
     const dmg = this.tickAction(dt);
     if (dmg) meleeHit(this, dmg, !!this.action?.low, this.enemy);
     this.move(dt, wish);
     this.chooseAnimation();
+  }
+
+  // ---------------------------------------------------------------- police
+  private arrestT = 0;
+  /** One star: runs to the player, gun out, and arrests him when close (no shooting). */
+  private arrest(dt: number, player: Player): Vector3 {
+    const target = player.feet;
+    const d = target.subtract(this.feet); d.y = 0;
+    const dist = d.length();
+    this.aimAt.copyFrom(target.add(new Vector3(0, 1.3, 0)));
+    if (dist > 1.6 || player.driving) { this.arrestT = 0; return d.normalize().scale(dist > 5 ? NPC.runSpeed : 2); }
+    this.turnToward(Math.atan2(d.x, d.z), dt, 10);
+    this.arrestT += dt;
+    if (this.arrestT > 1.2 && player.alive) { this.arrestT = 0; npcPolice.onArrest?.(); }
+    return Vector3.Zero();
+  }
+
+  /** On duty: appears at `at` (next to its car), goes after the player. */
+  onDuty(at: Vector3, player: Player): void {
+    this.health = this.maxHealth;
+    this.clearWounds(); this.clearInjuries(); this.downed = false; this.action = null;
+    if (this.savedGun) { this.gun = this.savedGun; this.savedGun = null; }
+    this.model.body.setEnabled(true);
+    this.enabled = true;
+    this.cc.setPosition(at.add(new Vector3(0, PLAYER.height / 2 + 0.3, 0)));
+    this.cc.setVelocity(Vector3.Zero());
+    this.home.copyFrom(at);
+    this.enemy = player;
+    this.state = npcPolice.wanted >= 2 ? 'fight' : 'arrest';
+    this.stateT = 0;
+    this.syncBody();
+  }
+
+  /** Back to the station: hidden, not simulated. */
+  offDuty(): void {
+    this.state = 'off';
+    this.enabled = false;
+    this.cc.setPosition(new Vector3(this.home.x, -300, this.home.z));
+    this.model.body.setEnabled(false);
+    this.gun?.holder.setEnabled(false);
+    this.action = null;
   }
 
   private fightMelee(dt: number, e: Actor): Vector3 {
@@ -145,7 +198,7 @@ export class Npc extends Actor {
       const see = castShot(muzzle, chest.subtract(muzzle).normalize(), dist + 2, this);
       if (see.actor === e) {
         // most shots miss on purpose: aim around the target
-        const miss = Math.random() > NPC.shotHitChance;
+        const miss = Math.random() > (this.role === 'cop' ? 0.15 + 0.1 * npcPolice.wanted : NPC.shotHitChance); // more stars: better shots
         const target = miss ? chest.add(new Vector3((Math.random() - 0.5) * 2.5, (Math.random() - 0.3) * 1.5, (Math.random() - 0.5) * 2.5)) : chest;
         fireBullet(muzzle, target, 0.004, 120, NPC.shotDamage, this, false);
       }
@@ -159,7 +212,7 @@ export class Npc extends Actor {
     if (this.action) return;
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
     if (this.airTime > 0.25) return this.anim.play('Falling');
-    if (this.state === 'fight' && this.role === 'shooter') {
+    if ((this.state === 'fight' && (this.role === 'shooter' || this.role === 'cop')) || (this.state === 'arrest' && this.velocity.length() < 0.5)) {
       if (hs < 0.4) return this.anim.play('Idle'); // arms raised in code (pistolArms)
       const f = this.forward, ahead = v.x * f.x + v.z * f.z;
       return this.anim.play(ahead > 0 ? 'Running' : 'JogBack');
@@ -182,6 +235,7 @@ export class Npc extends Actor {
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
     if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
+    npcPolice.onAttacked?.(this, from, this.health <= 0);
     if (this.health <= 0) return this.die(kind);
     if (!this.downed && (kind !== 'bullet' || damage >= 20 || Math.random() < 0.5)) {
       // the reaction depends on where it hurts
@@ -231,7 +285,7 @@ export class Npc extends Actor {
     this.anim.update(dt);
     this.updateWounds(dt);
     if (!this.gun) return;
-    const aiming = this.state === 'fight' && !this.action;
+    const aiming = (this.state === 'fight' || this.state === 'arrest') && !this.action;
     this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);
     this.gun.holder.setEnabled(this.alive);
     if (this.alive) this.placeHeldGun();

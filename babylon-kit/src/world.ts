@@ -6,7 +6,7 @@ import {
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
-import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA, AIRPORT } from './config';
+import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA, AIRPORT, POLICE } from './config';
 import { makeGun, placeGun } from './weapons';
 import { POOLS } from './water';
 
@@ -1135,6 +1135,10 @@ async function makeShops(): Promise<void> {
   pad.isPickable = false;
   gunShopCounter.copyFrom(pad.position);
   makeRange();
+  // the police station: its cars wait in front, you end up inside when arrested
+  const st = POLICE.station;
+  makeShop(st.x0, st.z0, st.x1, st.z1, 'maxZ', [34, 38], 4.2, '#d7dde6', '#9aa4b0', 'POLICE', ['#0d47a1', '#ffffff']);
+  MAP.icons.push({ x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, label: '👮', color: '#1565c0', name: 'Commissariat' });
 }
 
 // ---------------------------------------------------------------- build

@@ -9,7 +9,7 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons, rangeTargets, placeTarget, pads } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
@@ -20,6 +20,7 @@ import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
 import { Boat } from './boat';
 import { Plane } from './plane';
+import { Police } from './police';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
 import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit, vehicleShots } from './combat';
@@ -108,6 +109,11 @@ async function main(): Promise<void> {
   cars.push(...await Promise.all(PLANE_SPAWNS.map(([t, x, z, h]) => Plane.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
+  // the police: cars in front of the station, officers waiting inside (hidden until called)
+  const policeCars = await Promise.all(POLICE.station.cars.map(([x, z, h]) => Car.create(scene, shadows, 'police', x, z, h)));
+  cars.push(...policeCars);
+  const cops = await Promise.all(Array.from({ length: POLICE.officers }, (_, i) => Npc.create(scene, shadows, 'models/characters/police_swat.glb', 'cop', POLICE.station.inside[0] + (i % 4) - 1.5, POLICE.station.inside[1] + Math.floor(i / 4))));
+  npcs.push(...cops);
   Npc.listen(npcs);
   actors.push(player, ...npcs);
 
@@ -129,6 +135,16 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------ game loop
   let driving: Vehicle | null = null;
+  const police = new Police(scene, policeCars, cops, player, () => driving);
+  const starsBox = $('stars');
+  police.onChange = (n) => { starsBox.textContent = '★'.repeat(n) + '☆'.repeat(5 - n); starsBox.hidden = n === 0; starsBox.classList.remove('flash'); void starsBox.offsetWidth; starsBox.classList.add('flash'); };
+  police.onArrested = () => {
+    if (driving) bailOut();
+    const [x, z] = POLICE.station.inside;
+    player.cc.setPosition(new Vector3(x, PLAYER.height / 2 + 0.2, z));
+    player.cc.setVelocity(Vector3.Zero());
+    map?.showToast('👮 Arrêté ! Tu es au commissariat. Les étoiles sont effacées.');
+  };
   let map: MapUI | null = null;
   let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
@@ -330,9 +346,10 @@ async function main(): Promise<void> {
       if (c === driving) {
         const a = moveAxes();
         c.step(dt, { throttle: a.y, steer: a.x, handbrake: isDown('Space'), up: isDown('Space'), down: isDown('ShiftLeft') || isDown('ShiftRight'), boost: isDown('ShiftLeft') || isDown('ShiftRight') }, physics);
-      } else c.step(dt, null, physics);
+      } else c.step(dt, c instanceof Car ? c.ai : null, physics); // the police drive their own cars
     }
     world.update(dt, player.position);
+    police.step(dt);
     carHits();
     lampHits();
     // garage: drive in, stop, the car is repaired
