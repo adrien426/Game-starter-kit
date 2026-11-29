@@ -96,7 +96,8 @@ export function woundFromHit(a: Actor, entry: Vector3, d: Vector3, kind: WoundKi
       else add(power > 1.2 ? bone + ' : fracture · commotion' : 'Commotion cérébrale', power > 1.2 ? 55 : 30, 1);
       return w;
     }
-    // a bullet in the face goes up into the brain unless it only crosses the jaw / cheek
+    // a bullet through the skull reaches the brain: dead. Only the jaw or a cheekbone can be survived
+    if (kind === 'bullet' && !/Mâchoire|Pommette/.test(bone)) { kill(bone + ' · cerveau', 'head'); return w; }
     const brain = Vector3.Lerp(head, top, 0.6);
     if (near(path, brain) < 0.075) { kill(bone + ' · cerveau', 'head'); return w; }
     add(bone + (cuts && kind !== 'bullet' ? ' : entaille' : ' : fracture'), kind === 'bullet' ? 30 : 18, 3);

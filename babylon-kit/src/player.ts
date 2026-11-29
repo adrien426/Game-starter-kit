@@ -210,11 +210,14 @@ export class Player extends Actor {
           this.shotQueued = 0;
           this.cooldown = 1 / w.fireRate;
           const gun = this.guns[this.weaponIndex]!;
-          const muzzle = muzzleWorld(gun);
+          // aiming through the sight: the bullet leaves along the line of sight (what you see is what
+          // you hit, like aiming down the sights), and a steady aim scatters much less
+          const muzzle = this.fpAim ? camPos.add(camDir.scale(0.6)) : muzzleWorld(gun);
+          const steady = this.fpAim ? 0.15 : 1;
           let hit = false;
           for (let k = 0; k < (w.pellets ?? 1); k++) { // shotgun: a spray of pellets
             const shaky = (this.broken.has('armR') ? 3 : 1) * (w.twoHands && this.broken.has('armL') ? 2 : 1); // a broken arm shakes
-            const res = fireBullet(muzzle, this.aimPoint, w.spread * shaky + (shaky > 1 ? 0.01 : 0), w.range, w.damage, this, w.twoHands, w.flame);
+            const res = fireBullet(muzzle, this.aimPoint, (w.spread * shaky + (shaky > 1 ? 0.01 : 0)) * (w.pellets ? 1 : steady), w.range, w.damage, this, w.twoHands, w.flame);
             hit ||= !!res.actor;
           }
           if (hit) this.events.onHitTarget?.();

@@ -31,10 +31,12 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Lucia : 6e personnage, modèle d'origine (non allégé, sans trous), squelette Mixamo posé automatiquement (tools/characters/autorig.mjs)
 - [x] Tirer sur les véhicules : trous de balles, vitres qui se fendent puis éclatent, pneus crevés (la voiture penche, freine et glisse), moteur touché qui fume puis meurt, réservoir ; trop abîmée : elle prend feu et explose (brûlée, blesse tout le monde autour). Hélicoptères et avions : trous, fumée, détruits ils tombent. Le garage répare (sauf une épave brûlée)
 - [x] Zoom en visant (première personne) : x2, x4, x8 (bouton « 🔍 », molette, touche E), la visée devient plus précise
+- [x] Tir en visant (première personne) : la balle part de l'œil, exactement où est le petit carré, presque sans dispersion ; une balle dans le crâne tue (sauf mâchoire / pommette)
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
-- [ ] Encore plus de modèles du Drive : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
+- [ ] Modèles : le dépôt GitHub « 3D » remplace le Drive (plus de limite de 10 Mo).
+- [ ] Encore plus de modèles : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
 - [ ] Plus d'animations du Drive : poses de corps (pack « dead bodies »), coups d'épée, vie quotidienne (motifect)
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
