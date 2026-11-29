@@ -37,6 +37,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Police ⭐ : frapper / tirer sur quelqu'un = étoiles ; une voiture de police (gyrophares) par étoile vient, s'arrête près de toi, deux policiers (modèle SWAT du dépôt 3D) sortent : 1 étoile ils t'arrêtent (commissariat 👮), 2 étoiles et plus ils tirent ; s'éloigner de la police fait perdre les étoiles. Les passants ne ripostent plus tous : seuls ceux qu'on attaque (les durs) se défendent
 - [x] Choix du personnage : Adam ou Lucia (les autres sont des passants)
 - [x] Salle de boxe 🥊 (ouest de la piscine) : vrai ring (dépôt 3D), carré rouge devant = combat contre un ninja (Mixamo), aux poings, le premier KO perd, personne ne meurt, pas d'étoiles
+- [x] Commissariat aménagé : accueil, bureaux avec ordinateurs, deux cellules à barreaux, bande bleue, places de parking ; plus de pistolets par terre ; le tremplin orange déplacé au sud
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
