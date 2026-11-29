@@ -27,6 +27,7 @@
     <div id="toast" hidden></div>
     <div id="crosshair" hidden></div>
     <div id="sight" hidden><i></i></div>
+    <div id="zoom-label" hidden></div>
     <div id="hurt"></div>
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div><div id="injuries"></div></div>
     <div id="hitinfo" hidden></div>
@@ -105,7 +106,7 @@
       <dt>F (bouton Monter / Sortir)</dt><dd>Monter dans un véhicule ou en sortir, même en roulant (ça fait mal si ça va vite)</dd>
       <dt>Hélicoptère</dt><dd>Espace monter, Maj descendre, ZQSD avancer et tourner</dd>
       <dt>Molette</dt><dd>Zoom caméra</dd>
-      <dt>V / « 🎯 Viser »</dt><dd>Avec une arme à feu : viser à la première personne (petit carré au milieu). Encore une fois pour revenir</dd>
+      <dt>V / « 🎯 Viser »</dt><dd>Avec une arme à feu : viser à la première personne (petit carré au milieu). Encore une fois pour revenir. En visant : molette de la souris, touche E ou bouton « 🔍 » pour zoomer (x2, x4, x8)</dd>
       <dt>Avion (aéroport ✈ au nord-ouest)</dt><dd>Z/W ou avancer : plus de gaz ; S : moins de gaz puis frein. Vers 150 km/h, Espace / « Monter » lève le nez et il décolle ; Maj / « Desc. » baisse le nez ; Q/D : virer. Lâche tout : il revient à plat. R : le remettre en état après un crash</dd>
       <dt>Dans l'eau</dt><dd>Sur place : il fait du sur-place la tête hors de l'eau. Contre le ponton : Espace / « Saut » pour sortir de l'eau</dd>
       <dt>Sous-marin (bout du ponton)</dt><dd>Maj / « Plonger » descend, Espace / « Monter » remonte ; va loin à l'est, la mer est profonde (épave 💰 sur la carte)</dd>
@@ -128,6 +129,7 @@
       <button data-key="KeyF">Monter</button>
     </div>
     <button class="aim-btn" data-key="KeyV">🎯 Viser</button>
+    <button class="zoom-btn">🔍 x1</button>
   </div>
 
   <script type="module" src="./src/main.ts"></script>

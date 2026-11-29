@@ -332,6 +332,9 @@ async function main(): Promise<void> {
     nearVehicle = !!near;
   });
 
+  // the zoom button (phone): x1 -> x2 -> x4 -> x8 -> x1
+  document.querySelector('.zoom-btn')!.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); cam.aimZoom = cam.aimZoom >= 8 ? 1 : cam.aimZoom * 2; });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyE' && player.fpAim && !e.repeat) cam.aimZoom = cam.aimZoom >= 8 ? 1 : cam.aimZoom * 2; });
   const jumpBtn = document.querySelector('#touch [data-key="Space"]') as HTMLElement;
   const sprintBtn = document.querySelector('#touch [data-key="ShiftLeft"]') as HTMLElement;
   const fireBtn = document.querySelector('#touch [data-key="Mouse0"]') as HTMLElement;
@@ -487,7 +490,7 @@ async function main(): Promise<void> {
   });
 
   // ------------------------------------------------------------ HUD
-  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), hurtFx = $('hurt'), injBox = $('injuries'), hitBox = $('hitinfo');
+  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), zoomBtn = document.querySelector('.zoom-btn') as HTMLElement, zoomLabel = $('zoom-label'), hurtFx = $('hurt'), injBox = $('injuries'), hitBox = $('hitinfo');
   let injKey = '';
   let hurtFlash = 0, hitMark = 0;
   player.events.onHurt = () => { hurtFlash = 0.35; };
@@ -502,6 +505,9 @@ async function main(): Promise<void> {
     sight.hidden = driving !== null || !player.armed || !player.alive || cam.fp < 0.6;
     document.body.classList.toggle('armed', !driving && player.armed && player.alive);
     document.body.classList.toggle('fp-aim', player.fpAim);
+    if (zoomBtn.textContent !== `🔍 x${cam.aimZoom}`) zoomBtn.textContent = `🔍 x${cam.aimZoom}`;
+    zoomLabel.hidden = !player.fpAim || cam.aimZoom === 1;
+    if (!zoomLabel.hidden) zoomLabel.textContent = `x${cam.aimZoom}`;
     weaponBox.hidden = driving !== null;
     hitMark = Math.max(0, hitMark - dt);
     cross.classList.toggle('hit', hitMark > 0);

@@ -12,6 +12,9 @@ export class FollowCam {
   shake = 0; // crash: 0..1, shakes the view for a moment
   scope = 0; // sniper scope: 0..1
   fp = 0; // first-person aim: 0..1 (the camera goes to the eyes)
+  /** Zoom while aiming in first person: 1 (eyes), 2, 4, 8 (like binoculars / a scope). */
+  aimZoom = 1;
+  private zoomNow = 1;
   viewYawOffset = 0; // turns only the view around the target (tests, photo mode)
   private dist = CAMERA.distance;
   private zoom = 1;
@@ -33,12 +36,17 @@ export class FollowCam {
    * @param car when driving: its heading, speed and body (ignored by the wall ray)
    */
   update(dt: number, target: Vector3, car?: { yaw: number; speed: number; body: PhysicsBody; dist?: number }, aim = 0, eye?: Vector3): void {
-    this.cam.fov = (1.0 + this.boost * 0.18) * (1 - this.scope * 0.7) * (1 - this.fp * 0.25);
     const l = consumeLook();
+    // aiming in first person: the mouse wheel zooms in / out (x1 .. x8), smoothly
+    if (this.fp > 0.5 && l.wheel) { this.aimZoom = Math.max(1, Math.min(8, this.aimZoom * (l.wheel < 0 ? 2 : 0.5))); l.wheel = 0; }
+    if (this.fp < 0.5) this.aimZoom = 1;
+    this.zoomNow += (this.aimZoom - this.zoomNow) * Math.min(1, dt * 8);
+    this.cam.fov = (1.0 + this.boost * 0.18) * (1 - this.scope * 0.7) * (1 - this.fp * 0.25) / (1 + (this.zoomNow - 1) * this.fp);
     const touch = matchMedia('(pointer: coarse)').matches;
     const s = touch ? CAMERA.touchSensitivity / 2.4 : CAMERA.sensitivity;
-    this.yaw += l.dx * s;
-    this.pitch = Math.max(CAMERA.minPitch, Math.min(CAMERA.maxPitch, this.pitch + l.dy * s));
+    const zs = s / (1 + (this.zoomNow - 1) * this.fp); // zoomed in: the view turns slower (precise aim)
+    this.yaw += l.dx * zs;
+    this.pitch = Math.max(CAMERA.minPitch, Math.min(CAMERA.maxPitch, this.pitch + l.dy * zs));
     this.zoom = Math.max(0.5, Math.min(2.5, this.zoom * (1 + l.wheel * 0.1)));
 
     if (car) {
