@@ -200,6 +200,8 @@ export class Actor {
   action: Action | null = null;
   hurtT = 0; // time since last damage
   swimming = false;
+  /** Sprinting in the water: swims faster. */
+  swimFast = false;
   jumpLock = 0; // after a jump, ignore the ground for a moment (else the take-off is cancelled)
   velocity = new Vector3();
   enabled = true; // false: not simulated (driving, dead and hidden...)
@@ -434,7 +436,8 @@ export class Actor {
       this.grounded = false;
       this.airTime = 0;
       this.desired.copyFrom(wish);
-      if (this.desired.length() > 1.8) this.desired.normalize().scaleInPlace(1.8);
+      const swimMax = this.swimFast ? 3.4 : 1.8; // sprint: faster crawl
+      if (this.desired.length() > swimMax) this.desired.normalize().scaleInPlace(swimMax);
       out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
       // the body floats: deep down it comes back up fast (about 5 m/s), at the surface it settles
       out.y = Math.max(-1.5, Math.min(depth > 3 ? 5 : 1.5, (depth - 1.2) * 3));

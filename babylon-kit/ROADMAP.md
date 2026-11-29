@@ -28,6 +28,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Nage : sur place on fait du sur-place la tête hors de l'eau (animation Floating du Drive), on nage en avançant ; on se met à nager plus tôt (à hauteur de poitrine) ; sous-marin : boutons Plonger / Monter sur le téléphone
 - [x] Animations du Drive ajoutées : boiter avec une jambe cassée, coups à la tête (léger / fort), Treading Water (sur place dans l'eau), nouvelle nage, sortir de l'eau sur le ponton (Espace / « Saut »), coups de genou (4e coup de poing du combo)
 - [x] Lucia : 6e personnage (modèle sans squelette : squelette Mixamo ajouté et ajusté automatiquement, tools/characters/autorig.mjs)
+- [x] Sprint dans l'eau : on nage presque deux fois plus vite ; sous-marin : la caméra reste sous l'eau, vue sous-marine (pas de ciel, surface vue d'en dessous, eau trouble)
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine

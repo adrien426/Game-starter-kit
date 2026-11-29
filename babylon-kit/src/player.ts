@@ -166,6 +166,8 @@ export class Player extends Actor {
     this.wish.set(fx * y + fz * x, 0, fz * y - fx * x);
     const amount = Math.min(1, this.wish.length());
     let speed = amount < 0.05 ? 0 : sprint() && !this.aiming && !this.noBreath && this.moveFactor === 1 ? PLAYER.sprintSpeed : amount < 0.5 || this.aiming ? PLAYER.walkSpeed + (this.aiming ? 0.6 : 0) : PLAYER.runSpeed;
+    this.swimFast = this.swimming && sprint();
+    if (this.swimming) speed = amount < 0.05 ? 0 : this.swimFast ? 3.4 : 1.8;
     if (this.action?.lockMove) speed = 0;
     if (amount > 0.05) this.wish.normalize();
     if (this.aiming) this.turnToward(camYaw, dt, 20);
@@ -300,7 +302,7 @@ export class Player extends Actor {
   private chooseAnimation(amount: number): void {
     if (this.action) return;
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
-    if (this.swimming) return hs < 0.5 ? this.anim.play('TreadingWater') : this.anim.play('Swimming2', Math.max(0.6, Math.min(1.3, hs / 1.2))); // still: treading water, head out
+    if (this.swimming) return hs < 0.5 ? this.anim.play('TreadingWater') : this.anim.play('Swimming2', Math.max(0.6, Math.min(1.8, hs / 1.2))); // still: treading water, head out
     if (this.airTime > 0.15) return this.anim.play('Falling');
     if (this.armed && this.aimW > 0.3) {
       if (hs < 0.4) return this.anim.play(!this.weapon.twoHands ? 'Idle' : this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle'); // pistol: arms in code
