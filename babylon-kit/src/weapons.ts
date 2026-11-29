@@ -25,8 +25,8 @@ export async function makeGun(scene: Scene, shadows: ShadowGenerator | null, def
   const size = max.subtract(min), center = min.add(max).scale(0.5);
   const holder = new TransformNode('gun-' + def.id, scene);
   pivot.parent = holder;
-  // grip ~30% from the back of the gun, a bit below the centre (forward = +Z)
-  pivot.position.set(-center.x, -center.y - size.y * 0.15, -min.z - size.z * 0.3);
+  // the hand: guns ~30% from the back, a bit below the centre; a bat / sword / knife on its handle (forward = +Z)
+  pivot.position.set(-center.x, -center.y - (def.melee ? 0 : size.y * 0.15), -min.z - size.z * (def.grip ?? 0.3));
   const k = def.length / Math.max(size.x, size.y, size.z);
   holder.scaling.setAll(k);
   pivot.getChildMeshes(false).forEach((m: AbstractMesh) => { shadows?.addShadowCaster(m, false); m.receiveShadows = true; m.isPickable = false; });

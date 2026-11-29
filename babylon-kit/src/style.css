@@ -33,6 +33,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
 #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
 #crosshair.hit::before, #crosshair.hit::after { background: #ff3b3b; }
+/* under the sea: everything blue-green and murky */
+#underwater { position: fixed; inset: 0; pointer-events: none; z-index: 4;
+  background: radial-gradient(ellipse at 50% 30%, #0a6a8a55, #02283acc 80%); }
 /* first-person aim: a small square sight with a red dot */
 #sight { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid #ffffffd0;
   border-radius: 6px; box-shadow: 0 0 3px #000, inset 0 0 3px #000; pointer-events: none; }
@@ -40,6 +43,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 .aim-btn { display: none; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0000099 100%); }
 #status { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
+/* the player's injuries (broken bones, bleeding) and what the last shot hit */
+#injuries { display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 700; color: #ffd0d0; text-shadow: 0 1px 2px #000; max-width: 240px; }
+#injuries:empty { display: none; }
+#hitinfo { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); padding: 4px 10px; border-radius: 8px;
+  background: #000a; color: #fff; font-weight: 800; font-size: 14px; white-space: nowrap; pointer-events: none; }
+#hitinfo.kill { background: #b71c1ccc; }
 .health { width: 200px; height: 12px; border-radius: 6px; background: #0008; overflow: hidden; border: 1px solid #fff4; }
 #health-bar { height: 100%; width: 100%; background: #66bb6a; transition: width .15s; }
 #weapon { font-weight: 700; text-shadow: 0 1px 3px #000; }
@@ -146,6 +155,8 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
   #minimap-wrap { left: 12px; bottom: auto; top: 30px; width: 116px; height: 116px; }
   #gps-dist { font-size: 12px; bottom: -8px; }
   .bm-tip { font-size: 12px; }
+  /* submarine: dive / come up */
+  body.in-sub #touch [data-key="ShiftLeft"], body.in-sub #touch [data-key="Space"] { display: block; }
   /* first-person aim: only with a gun */
   body.armed .aim-btn { display: block; position: absolute; right: 18px; bottom: 246px; pointer-events: auto; padding: 10px 14px;
     border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }

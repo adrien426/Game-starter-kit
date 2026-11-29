@@ -118,6 +118,17 @@ export const CARS: Record<string, CarType> = {
     // pedals: offsets from the crank axle (the "crank" node of the model turns with the rear wheel)
     ride: { saddle: [0, 1.04, -0.32], grips: [0.19, 0.94, 0.53], pedals: [[-0.105, 0.067, 0.171], [0.105, -0.058, -0.164]], lean: 0.6 },
   },
+  wolverine: {
+    name: 'Blindé lance-roquettes', model: 'models/vehicles/wolverine.glb',
+    size: [3.4, 2.6, 7.4], wheelRadius: 0.45, wheelX: 1.75, wheelZ: 2.2, wheelY: 0.45,
+    seat: [0.6, 1.0, 2.3], roof: 2.3, mass: 9000, engineForce: 52000, topSpeedKmh: 75, grip: 1.7,
+  },
+  bmx: {
+    name: 'BMX', model: 'models/vehicles/bmx.glb', bike: true,
+    size: [0.6, 1.1, 1.75], wheelRadius: 0.33, wheelX: 0.1, wheelZ: 0.551, wheelY: 0.33,
+    seat: [0, 0.38, -0.22], roof: 9, mass: 80, engineForce: 1500, topSpeedKmh: 55, grip: 1.4, noNitro: true,
+    ride: { saddle: [0, 0.81, -0.28], grips: [0.36, 1.1, 0.37], pedals: [[0.17, 0.026, -0.153], [-0.147, 0.035, 0.153]], lean: 0.35 },
+  },
   scooter: {
     name: 'Trottinette', model: 'models/vehicles/scooter.glb', bike: true, rider: 'standing',
     size: [0.45, 1.14, 1.12], wheelRadius: 0.11, wheelX: 0.1, wheelZ: 0.42, wheelY: 0.11,
@@ -251,6 +262,11 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['military', -3.2, -120, Math.PI],
   ['monster', 3.2, 120, 0],
   ['jawa', 25.2, -16.5, 0],
+  ['bmx', 27.0, -16.5, 0],
+  ['bmx', -8.4, 70, 0],
+  // the military corner of the airfield
+  ['wolverine', -205, 216, Math.PI / 2],
+  ['military', -190, 216, Math.PI / 2],
   ['sonic', -60, 3.4, Math.PI / 2],
   ['vespa', -8.4, -30, Math.PI],
   ['spy', 8.4, 60, 0],
@@ -279,6 +295,7 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['spy', 82.7, 27.5, Math.PI],
   ['bicycle', 85.3, 27.5, Math.PI],
   ['scooter', 87.6, 27.5, Math.PI],
+  ['bmx', 89.6, 27.5, Math.PI],
 ];
 
 // ---------------------------------------------------------------- sea, helicopter, boat
@@ -287,6 +304,36 @@ export const WATER = {
   level: -0.4, // sea surface height
   coastX: 110, // land ends here, the beach goes down into the sea toward +X
 };
+
+export interface PlaneType {
+  name: string; model: string;
+  length: number; span: number; width: number;
+  body: [number, number]; // fuselage bottom / top (m)
+  wingY: number; wingZ: number; chord: number;
+  gear: [number, number, number][]; // wheel contact points (model space)
+  pitchFix?: number; // turns the model so it stands level on its wheels (rad)
+  seat: [number, number, number]; roof: number;
+  mass: number; thrust: number; takeoffKmh: number; topSpeedKmh: number;
+}
+/** Aeroplanes (from the Drive). */
+export const PLANES: Record<string, PlaneType> = {
+  saab: {
+    name: 'Avion Saab SK-60', model: 'models/vehicles/plane_saab.glb', length: 10.4, span: 9.28, width: 1.5,
+    body: [0.6, 2.1], wingY: 0.9, wingZ: -0.6, chord: 2.2, gear: [[0, 0, 4.3], [1.55, 0, -0.1], [-1.55, 0, -0.1]],
+    seat: [0.35, 0.75, 1.3], roof: 2.25, mass: 3500, thrust: 30000, takeoffKmh: 150, topSpeedKmh: 380,
+  },
+  cub: {
+    name: 'Petit avion', model: 'models/vehicles/plane_cub.glb', length: 8, span: 8.54, width: 1.3,
+    body: [0.6, 2.4], wingY: 2.6, wingZ: 0.6, chord: 1.6, gear: [[0.97, 0, 3.14], [-0.97, 0, 3.14], [0, 0, -1.28]],
+    seat: [0, 0.85, 1.4], roof: 2.6, mass: 800, thrust: 5600, takeoffKmh: 85, topSpeedKmh: 220,
+  },
+};
+/** The airfield, north-west of the city: runway along X. */
+export const AIRPORT = { x0: -280, x1: -40, z: 270, width: 30 };
+export const PLANE_SPAWNS: [string, number, number, number][] = [
+  ['saab', -262, 270, Math.PI / 2], // at the start of the runway, facing east
+  ['cub', -240, 238, Math.PI / 2], // on the apron, facing east (the runway is just north)
+];
 
 export const HELI = {
   name: 'Hélicoptère', model: 'models/vehicles/heli.glb',
@@ -304,6 +351,8 @@ export interface BoatType {
   mass: number; thrust: number; topSpeedKmh: number;
   seat: [number, number, number]; // where the driver sits (x, z; y is found on the model's seat)
   handlebar?: boolean; // jet-ski: hands on the bars, leaning forward
+  seatY?: number; // hips height (chassis space), when the seat cannot be found from above (inside a dome)
+  sub?: boolean; // submarine: dives (Shift) and comes up (Space)
 }
 export const BOATS: Record<string, BoatType> = {
   vedette: { name: 'Vedette', length: 6.6, beam: 2.4, height: 1.2, draft: 0, mass: 1100, thrust: 6000, topSpeedKmh: 70, seat: [-0.35, 0.3, -0.75] },
@@ -312,6 +361,9 @@ export const BOATS: Record<string, BoatType> = {
   jetski_kawa: { name: 'Jet-ski Kawasaki', model: 'models/boats/jetski_kawa.glb', length: 3.3, beam: 1.3, height: 1.2, draft: 0.1, mass: 380, thrust: 4200, topSpeedKmh: 95, seat: [0, 0.18, -0.35], handlebar: true },
   jetski_rwb: { name: 'Jet-ski', model: 'models/boats/jetski_rwb.glb', length: 3.2, beam: 1.2, height: 1.15, draft: 0.1, mass: 360, thrust: 4000, topSpeedKmh: 90, seat: [0, 0.18, -0.3], handlebar: true },
   jetski_red: { name: 'Jet-ski rouge', model: 'models/boats/jetski_red.glb', length: 3.3, beam: 1.2, height: 1.1, draft: 0.1, mass: 370, thrust: 4100, topSpeedKmh: 92, seat: [0, 0.15, -0.35], handlebar: true },
+  yacht: { name: 'Yacht', model: 'models/boats/yacht.glb', length: 9.2, beam: 2.6, height: 1.92, draft: 0.45, mass: 4500, thrust: 17000, topSpeedKmh: 60, seat: [0.45, 0.5, -0.9] },
+  superyacht: { name: 'Superyacht', model: 'models/boats/superyacht.glb', length: 46, beam: 10, height: 12.2, draft: 2.25, mass: 60000, thrust: 72000, topSpeedKmh: 40, seat: [0, 0, 15] },
+  sub: { name: 'Sous-marin', model: 'models/boats/sub.glb', length: 5, beam: 2.5, height: 2.13, draft: 0.95, mass: 3000, thrust: 9000, topSpeedKmh: 22, seat: [0, 0, 1.55], seatY: -0.25, sub: true },
   cruiser: { name: 'Offshore', model: 'models/boats/cruiser.glb', length: 7.5, beam: 2.66, height: 1.75, draft: 0.22, mass: 2200, thrust: 9000, topSpeedKmh: 55, seat: [0, 0.6, -0.8] },
 };
 /** Boats at the marina: [type, x, z, heading]. */
@@ -325,7 +377,12 @@ export const BOAT_SPAWNS: [string, number, number, number][] = [
   ['speedboat2', 137, -25.4, Math.PI / 2],
   ['speedboat1', 145, -25.6, Math.PI / 2],
   ['jetski_red', 150.5, -25.0, Math.PI / 2],
+  ['yacht', 158.5, -22, Math.PI / 2], // at the end of the pier
+  ['sub', 156.5, -17.2, Math.PI / 2],
+  ['superyacht', 240, 25, Math.PI / 2], // anchored off the coast (take a jet-ski)
 ];
+/** Sea floor: the beach goes down to 4.6 m, then far out it drops to 30 m (for the submarine). */
+export const SEA = { shelfEnd: 200, deepStart: 250, deep: -30 };
 /** Kept for older code: the first boat type. */
 export const BOAT = { ...BOATS.vedette, spawn: [134, -17.4, Math.PI / 2] as [number, number, number] };
 
@@ -361,6 +418,7 @@ export interface WeaponDef {
   zoom?: boolean; // sniper: the view zooms in while aiming
   flame?: boolean; // flamethrower: short range, fire effect
   flip?: boolean; // the model's muzzle / blade points to -Z: turned around
+  grip?: number; // where the hand holds it, from the back (0..1); default 0.3 (guns)
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -382,9 +440,9 @@ export const WEAPONS: WeaponDef[] = [
   { id: 'sniper', name: 'Sniper', model: 'models/weapons/sniper.glb', damage: 130, fireRate: 0.7, auto: false, mag: 5, reserve: 30, range: 500, spread: 0, length: 1.25, twoHands: true, zoom: true, flip: true },
   { id: 'sniper2', name: 'Sniper lourd', model: 'models/weapons/sniper2.glb', damage: 200, fireRate: 0.5, auto: false, mag: 4, reserve: 20, range: 600, spread: 0, length: 1.2, twoHands: true, zoom: true, flip: true },
   { id: 'flamethrower', name: 'Lance-flammes', model: 'models/weapons/flamethrower.glb', damage: 7, fireRate: 20, auto: true, mag: 100, reserve: 400, range: 14, spread: 0.09, length: 1.0, twoHands: true, flame: true, flip: true },
-  { id: 'bat', name: 'Batte', model: 'models/weapons/bat.glb', damage: 32, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.85, twoHands: false, melee: true, flip: true },
-  { id: 'knife', name: 'Couteau', model: 'models/weapons/knife.glb', damage: 40, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.3, twoHands: false, melee: true, flip: true },
-  { id: 'katana', name: 'Katana', model: 'models/weapons/katana.glb', damage: 55, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 1.0, twoHands: false, melee: true, flip: true },
+  { id: 'bat', name: 'Batte', model: 'models/weapons/bat.glb', damage: 32, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.85, twoHands: false, melee: true, grip: 0.2 },
+  { id: 'knife', name: 'Couteau', model: 'models/weapons/knife.glb', damage: 40, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 0.3, twoHands: false, melee: true, flip: true, grip: 0.16 },
+  { id: 'katana', name: 'Katana', model: 'models/weapons/katana.glb', damage: 55, fireRate: 0, auto: false, mag: 0, reserve: 0, range: 0, spread: 0, length: 1.0, twoHands: false, melee: true, flip: true, grip: 0.22 },
 ];
 /** What the player owns at the start (the rest is in the gun shop). */
 export const STARTING_WEAPONS = ['fists', 'pistol', 'rifle'];

@@ -12,7 +12,7 @@ import type { PhysicsShape } from '@babylonjs/core';
 /** What the player can drive: cars, the motorbike, the helicopter, the boat. */
 export interface VehicleControls { throttle: number; steer: number; handbrake: boolean; up: boolean; down: boolean; boost?: boolean }
 export interface Vehicle {
-  kind: 'car' | 'bike' | 'heli' | 'boat';
+  kind: 'car' | 'bike' | 'heli' | 'boat' | 'plane';
   name: string;
   riderPose?: string; // animation of the driver (default: seated)
   size: [number, number, number]; // width, height, length

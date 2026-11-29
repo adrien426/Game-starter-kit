@@ -9,18 +9,20 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
+import { CURL } from './character';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
 import { Boat } from './boat';
+import { Plane } from './plane';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
-import { initCombat, actors, effects, castShot } from './combat';
+import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit } from './combat';
 import { MapUI, Blip } from './minimap';
 
 // meshopt decoder served with the game (no external CDN)
@@ -103,6 +105,7 @@ async function main(): Promise<void> {
   progress('Chargement des voitures…', 0.75);
   const cars: Vehicle[] = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
   cars.push(await Heli.create(scene, shadows), ...await Promise.all(BOAT_SPAWNS.map(([t, x, z, h]) => Boat.create(scene, shadows, t, x, z, h))));
+  cars.push(...await Promise.all(PLANE_SPAWNS.map(([t, x, z, h]) => Plane.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
   Npc.listen(npcs);
@@ -131,6 +134,23 @@ async function main(): Promise<void> {
   let hint = '';
   // crashes: the camera shakes, a real hit hurts the driver
   for (const c of cars) {
+    if (c instanceof Plane) {
+      c.onCrash = (speed) => {
+        if (c !== driving) return;
+        cam.shake = 1;
+        player.crashHurt(Math.min(150, (speed - 15) * 3)); // a plane crash: often fatal
+        map?.showToast('Crash ! (R : remettre l\'avion en état)');
+      };
+      continue;
+    }
+    if (c instanceof Heli) {
+      c.onCrash = (hard) => {
+        if (c !== driving) return;
+        cam.shake = Math.max(cam.shake, Math.min(1, hard / 15));
+        if (hard > 8) player.crashHurt((hard - 8) * 4);
+      };
+      continue;
+    }
     if (!(c instanceof Car)) continue;
     c.onCrash = (hard) => {
       if (c !== driving) return;
@@ -282,7 +302,9 @@ async function main(): Promise<void> {
     const near = !driving && nearestCar();
     const out = touchUI ? 'Sortir' : 'F : sortir';
     hint = driving
-      ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+      ? (driving instanceof Plane ? `Moteur ${Math.round(driving.power * 100)} % · altitude ${driving.altitude.toFixed(0)} m · ${touchUI ? 'avancer = gaz, Monter / Desc. = le nez' : 'Z/W : gaz, S : frein, Espace / Maj : le nez, Q/D : virer'}` + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+        : driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+        : driving instanceof Boat && driving.def.sub ? `Profondeur : ${driving.depth.toFixed(0)} m · ${touchUI ? 'Plonger / Monter' : 'Maj : plonger · Espace : monter'} · ${out}`
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
@@ -296,7 +318,7 @@ async function main(): Promise<void> {
   const enterBtn = document.querySelector('#touch [data-key="KeyF"]') as HTMLElement;
   const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
-  let statT = 0;
+  let statT = 0, wasUnder = false;
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
     player.anim.update(dt);
@@ -306,7 +328,7 @@ async function main(): Promise<void> {
     if (menus.charselOpen) {
       menus.renderCharsel(dt);
     } else if (driving) {
-      const t = driving.position.add(new Vector3(0, driving.kind === 'heli' ? 2.5 : 1.3, 0));
+      const t = driving.position.add(new Vector3(0, driving.kind === 'heli' || driving.kind === 'plane' ? 2.5 : 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
     } else {
@@ -320,8 +342,18 @@ async function main(): Promise<void> {
     if (document.body.classList.contains('in-car') !== !!driving) {
       document.body.classList.toggle('in-car', !!driving);
     }
-    const jl = !driving ? 'Saut' : driving.kind === 'heli' ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
-    const sl = driving?.kind === 'heli' ? 'Desc.' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
+    const sub = driving instanceof Boat && !!driving.def.sub;
+    const jl = !driving ? 'Saut' : driving.kind === 'heli' || driving.kind === 'plane' || sub ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
+    const sl = driving?.kind === 'heli' || driving?.kind === 'plane' ? 'Desc.' : sub ? 'Plonger' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
+    document.body.classList.toggle('in-sub', sub);
+    // under the water: blue and murky
+    const under = cam.cam.position.y < WATER.level - 0.05 && cam.cam.position.x > WATER.coastX;
+    if (under !== wasUnder) {
+      wasUnder = under;
+      scene.fogDensity = under ? 0.045 : 0.0032;
+      $('underwater').hidden = !under;
+      scene.fogColor = under ? new Color3(0.04, 0.22, 0.3) : new Color3(0.72, 0.8, 0.9);
+    }
     if (jumpBtn.textContent !== jl) jumpBtn.textContent = jl;
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
@@ -340,7 +372,7 @@ async function main(): Promise<void> {
     }
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
     cam.scope += ((!driving && player.weapon.zoom && player.aimW > 0.6 ? 1 : 0) - cam.scope) * Math.min(1, dt * 6); // sniper scope
-    document.body.classList.toggle('in-heli', driving?.kind === 'heli');
+    document.body.classList.toggle('in-heli', driving?.kind === 'heli' || driving?.kind === 'plane');
     document.body.classList.toggle('in-boat', driving?.kind === 'boat');
     document.body.classList.toggle('no-nitro', driving instanceof Car && !!driving.def.noNitro); // bicycle, scooter: no use for that button
     if (hintBox.textContent !== hint) hintBox.textContent = hint;
@@ -396,6 +428,9 @@ async function main(): Promise<void> {
   scene.onAfterAnimationsObservable.add(() => {
     if (player.aimW > 0.05 && !driving) player.bendSpine(-cam.pitch * 0.9 * player.aimW);
     player.poseArms();
+    const now = performance.now() / 1000;
+    for (const n of npcs) n.postPose(now); // dead bodies: each its own pose; the wounded hold their wound
+    if (!driving) player.postPose(now);
     for (const n of npcs) {
       if (!n.gun || !n.alive) continue;
       if (!n.action) n.pistolArms(n.aimAt, n.aimW);
@@ -415,7 +450,8 @@ async function main(): Promise<void> {
   });
 
   // ------------------------------------------------------------ HUD
-  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), hurtFx = $('hurt');
+  const healthBar = $('health-bar') as HTMLElement, weaponBox = $('weapon'), cross = $('crosshair'), sight = $('sight'), hurtFx = $('hurt'), injBox = $('injuries'), hitBox = $('hitinfo');
+  let injKey = '';
   let hurtFlash = 0, hitMark = 0;
   player.events.onHurt = () => { hurtFlash = 0.35; };
   player.events.onHitTarget = () => { hitMark = 0.15; };
@@ -435,6 +471,20 @@ async function main(): Promise<void> {
     hurtFlash = Math.max(0, hurtFlash - dt);
     hurtFx.style.opacity = String(Math.max(hurtFlash * 2, player.alive ? (1 - player.health / player.maxHealth) * 0.35 : 0.8));
     if (!player.alive) hint = 'Tu es KO… retour dans un instant';
+    // what the last shot / blow did inside the body
+    hitInfo.t += dt;
+    hitBox.hidden = hitInfo.t > 2.2 || !hitInfo.text;
+    if (!hitBox.hidden && hitBox.textContent !== (hitInfo.kill ? '💀 ' : '') + hitInfo.text) {
+      hitBox.textContent = (hitInfo.kill ? '💀 ' : '') + hitInfo.text;
+      hitBox.classList.toggle('kill', hitInfo.kill);
+    }
+    // the player's own injuries
+    const B: Record<string, string> = { legL: 'Jambe gauche cassée', legR: 'Jambe droite cassée', armL: 'Bras gauche cassé', armR: 'Bras droit cassé', pelvis: 'Bassin cassé', spine: 'Dos touché' };
+    const lines = [...player.broken].map((b) => '🦴 ' + B[b]);
+    if (player.noBreath) lines.push('🫁 Poumon touché : pas de sprint');
+    if (player.bleed > 0.3) lines.push('🩸 ' + (player.bleed > 4 ? 'Hémorragie grave' : player.bleed > 1.5 ? 'Hémorragie' : 'Saigne un peu'));
+    const k = lines.join('|');
+    if (k !== injKey) { injKey = k; injBox.innerHTML = lines.map((l) => `<span>${l}</span>`).join(''); }
   };
 
   progress('Prêt !', 1);
@@ -463,7 +513,7 @@ async function main(): Promise<void> {
 
   // test hooks
   (window as any).__weapons = WEAPONS;
-  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, get driving() { return driving; } };
+  (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, CURL, fireBullet, meleeHit, hitInfo, get driving() { return driving; } };
 }
 
 main().catch((e) => {
