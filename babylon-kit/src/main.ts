@@ -22,7 +22,7 @@ import { Boat } from './boat';
 import { Plane } from './plane';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
-import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit } from './combat';
+import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit, vehicleShots } from './combat';
 import { MapUI, Blip } from './minimap';
 
 // meshopt decoder served with the game (no external CDN)
@@ -156,6 +156,25 @@ async function main(): Promise<void> {
       if (c !== driving) return;
       cam.shake = Math.max(cam.shake, Math.min(1, hard / 18));
       if (hard > 9) player.crashHurt((hard - 9) * (c.kind === 'bike' ? 6 : 4)); // on two wheels it hurts more
+    };
+  }
+
+  // bullets on vehicles: cars get holes, broken windows, flat tyres, a dead engine, fire;
+  // helicopters and planes get holes and smoke, wrecked they fall
+  vehicleShots.onHit = (body, p, dir, damage) => {
+    const v = cars.find((c) => c.body === body);
+    if (!v) return false;
+    const power = Math.max(0.5, Math.min(2.5, damage / 30));
+    if (v instanceof Car) v.shot(p, dir, power);
+    else if (v instanceof Heli || v instanceof Plane) v.damage.bullet(p, dir, power);
+    else return false;
+    return true;
+  };
+  for (const c of cars) {
+    if (c instanceof Car) c.onExplode = () => {
+      if (driving !== c) return;
+      bailOut();
+      player.crashHurt(150); // blown up inside the car
     };
   }
 

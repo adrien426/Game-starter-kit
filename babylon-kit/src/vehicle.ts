@@ -6,6 +6,7 @@ import {
   PBRMaterial, Color3, Color4, Material, Node, AbstractMesh, MeshBuilder, Mesh, Matrix, VertexBuffer, VertexData, ParticleSystem,
 } from '@babylonjs/core';
 import { sfx, effects, particleTexture } from './combat';
+import { bulletHole, pickVehicle, makeFire, explosion } from './damage';
 import { CARS, CarType, SUSPENSION, PHYSICS, NOT_CHARS, CHAR_GROUP, CAR_BLOCKER_GROUP, WATER, NITRO } from './config';
 import type { PhysicsShape } from '@babylonjs/core';
 
@@ -71,6 +72,7 @@ interface Wheel {
   compression: number;
   susp: number;
   grounded: boolean;
+  flat?: boolean; // tyre shot: it rolls on the rim
 }
 
 export class Car implements Vehicle {
@@ -291,7 +293,7 @@ export class Car implements Vehicle {
     const v = this.v, speed = Vector3.Dot(v, fwd);
     this.speed = speed;
 
-    const throttle = ctl?.throttle ?? 0;
+    const throttle = this.wrecked ? 0 : ctl?.throttle ?? 0; // burnt out: the engine is dead
     const steerTarget = (ctl?.steer ?? 0) * S.maxSteer / (1 + Math.abs(speed) / 16);
     this.steer += Math.sign(steerTarget - this.steer) * Math.min(Math.abs(steerTarget - this.steer), dt * S.steerSpeed);
 
@@ -311,11 +313,13 @@ export class Car implements Vehicle {
     const hits: { point: Vector3; normal: Vector3; load: number }[] = [];
     for (const wh of this.wheels) {
       const a = Vector3.TransformCoordinates(wh.attach, mtx);
-      engine.raycastToRef(a, a.subtract(up.scale(maxLen)), this.ray, { ignoreBody: this.body, collideWith: NOT_CHARS });
+      const wr = def.wheelRadius * (wh.flat ? 0.62 : 1); // a flat tyre: the car sits lower on that corner
+      const ml = S.rest + wr;
+      engine.raycastToRef(a, a.subtract(up.scale(ml)), this.ray, { ignoreBody: this.body, collideWith: NOT_CHARS });
       if (this.ray.hasHit) {
         const dist = Vector3.Distance(a, this.ray.hitPointWorld);
-        wh.compression = maxLen - dist;
-        wh.susp = dist - def.wheelRadius;
+        wh.compression = ml - dist;
+        wh.susp = dist - wr;
         wh.grounded = true;
         hits.push({ point: this.ray.hitPointWorld.clone(), normal: this.ray.hitNormalWorld.clone(), load: 0 });
       } else {
@@ -349,7 +353,7 @@ export class Car implements Vehicle {
       const vF = Vector3.Dot(pv, wf), vS = Vector3.Dot(pv, ws);
       const rear = !wh.front;
       const handbrake = !!ctl?.handbrake && rear;
-      const grip = def.grip * (handbrake ? 0.35 : 1);
+      const grip = def.grip * (handbrake ? 0.35 : 1) * (wh.flat ? 0.5 : 1);
       const maxF = grip * fs;
       const mQ = def.mass / 4;
 
@@ -357,7 +361,7 @@ export class Car implements Vehicle {
       const slip = Math.atan2(vS, Math.max(Math.abs(vF), 3));
       let fLat = -Math.max(-1, Math.min(1, slip / S.peakSlip)) * maxF;
       // longitudinal
-      let fLong = -vF * 20; // rolling resistance
+      let fLong = -vF * (wh.flat ? 260 : 20); // rolling resistance (much more on a flat tyre)
       if (!ctl && Math.abs(speed) > 1.5) fLong = -vF * 60; // driver jumped out: it rolls on and slows down
       else if (!ctl) fLong = (-vF * mQ * 0.9) / dt; // parked
       else if (handbrake) fLong = (-Math.sign(vF) * S.brakeForce) / 2;
@@ -541,8 +545,94 @@ export class Car implements Vehicle {
     this.smoke.emitRate = 8 + 40 * k;
   }
 
+  // ------------------------------------------------------------ bullets
+  wrecked = false;
+  private fire: ParticleSystem | null = null;
+  private holes: Mesh[] = [];
+  private brokenGlass = new Map<AbstractMesh, { n: number; mat: Material }>();
+  /** Called when it blows up (the driver inside...). */
+  onExplode: (() => void) | null = null;
+
+  /**
+   * A bullet on the car, like the real thing: a hole in the bodywork (and a small dent),
+   * a window cracks then shatters, a tyre goes flat, the engine (front) smokes then dies,
+   * the fuel tank (rear) can catch fire; wrecked: it burns and explodes.
+   */
+  shot(p: Vector3, dir: Vector3, power: number): void {
+    const scene = this.chassis.getScene();
+    const hit = pickVehicle(scene, p, dir, this.root);
+    const mtx = this.chassis.computeWorldMatrix(true);
+    const local = Vector3.TransformCoordinates(hit.point, mtx.clone().invert());
+    const [, , L] = this.def.size;
+    // a tyre?
+    for (const wh of this.wheels) {
+      const c = new Vector3(wh.attach.x, wh.attach.y - wh.susp, wh.attach.z);
+      if (Vector3.Distance(local, c) < this.def.wheelRadius + 0.08) {
+        if (!wh.flat) { wh.flat = true; sfx.crash(0.25); effects.burst(hit.point, 'dust'); }
+        return;
+      }
+    }
+    // a window?
+    const mat = hit.mesh?.material;
+    if (hit.mesh && mat && mat.name === 'carGlass') {
+      const g = this.brokenGlass.get(hit.mesh) ?? { n: 0, mat };
+      const n = ++g.n;
+      this.brokenGlass.set(hit.mesh, g);
+      effects.burst(hit.point, 'dust');
+      if (n === 1) { // cracked: whitish, less see-through
+        const cracked = (mat as PBRMaterial).clone('crackedGlass');
+        cracked.albedoColor = new Color3(0.55, 0.6, 0.62); cracked.alpha = 0.75; cracked.roughness = 0.6;
+        hit.mesh.material = cracked;
+      } else if (n >= 3) hit.mesh.setEnabled(false); // shattered: gone
+      sfx.crash(0.2);
+      return;
+    }
+    // the bodywork: a hole and a tiny dent
+    effects.burst(hit.point, 'spark');
+    if (hit.mesh) this.holes.push(bulletHole(scene, hit.point, hit.normal, hit.mesh as unknown as TransformNode));
+    if (this.holes.length > 60) this.holes.shift()?.dispose();
+    this.dent(hit.point, dir, 0.012, 0.12);
+    // where: the engine at the front, the fuel tank at the rear
+    const engineHit = local.z > L * 0.22, tankHit = local.z < -L * 0.25 && local.y < this.def.size[1] * 0.5;
+    this.damage = Math.min(1, this.damage + 0.012 * power * (engineHit ? 3 : tankHit ? 2.5 : 1));
+    if (this.damage > 0.4 && !this.smoke) this.startSmoke();
+    this.updateSmoke();
+    if (this.damage >= 1 && !this.wrecked) this.explode();
+  }
+
+  /** On fire, then boom: black and burnt, the engine dead, everyone around hurt and thrown back. */
+  explode(): void {
+    if (this.wrecked) return;
+    this.wrecked = true;
+    const scene = this.chassis.getScene();
+    const mtx = this.chassis.computeWorldMatrix(true);
+    const centre = Vector3.TransformCoordinates(new Vector3(0, this.def.size[1] * 0.5, 0), mtx);
+    explosion(scene, centre);
+    this.body.applyImpulse(new Vector3((Math.random() - 0.5) * 1.5, 3.5, (Math.random() - 0.5) * 1.5).scale(this.def.mass), centre.add(new Vector3(0.1, 0, 0.15))); // jumps up, may tip over
+    for (const m of this.root.getChildMeshes(false)) { // burnt
+      const pm = m.material as PBRMaterial | null;
+      if (!pm || !(pm instanceof PBRMaterial)) continue;
+      const b = pm.clone(pm.name + '-burnt');
+      b.albedoColor = new Color3(0.05, 0.045, 0.04); b.albedoTexture = null; b.metallic = 0.2; b.roughness = 0.9; b.emissiveColor = Color3.Black();
+      m.material = b;
+    }
+    this.fire = makeFire(scene, centre.clone());
+    const o = scene.onBeforeRenderObservable.add(() => {
+      if (!this.fire) { scene.onBeforeRenderObservable.remove(o); return; }
+      Vector3.TransformCoordinatesToRef(new Vector3(0, this.def.size[1] * 0.6, 0), this.chassis.computeWorldMatrix(true), this.fire.emitter as Vector3);
+    });
+    setTimeout(() => { this.fire?.stop(); }, 25000); // burns out
+    this.onExplode?.();
+  }
+
   /** Garage: dents and smoke gone. */
   repair(): void {
+    if (this.wrecked) return; // a burnt wreck cannot be repaired
+    for (const wh of this.wheels) wh.flat = false;
+    for (const h of this.holes) h.dispose();
+    this.holes = [];
+    for (const [m, g] of this.brokenGlass) { m.setEnabled(true); m.material = g.mat; }
+    this.brokenGlass.clear();
     this.damage = 0;
     this.smoke?.dispose();
     this.smoke = null;
