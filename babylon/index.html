@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-B7g8bODK.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B1DEy7Mi.css">
+  <script type="module" crossorigin src="./assets/index-Ck-gFqAu.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D1EeV9hW.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -32,6 +32,7 @@
     <div id="hurt"></div>
     <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div><div id="injuries"></div></div>
     <div id="hitinfo" hidden></div>
+    <div id="stars" hidden></div>
     <button id="btn-help" aria-label="Aide">?</button>
     <button id="btn-pause" aria-label="Pause">❚❚</button>
   </div>
@@ -109,6 +110,10 @@
       <dt>Molette</dt><dd>Zoom caméra</dd>
       <dt>V / « 🎯 Viser »</dt><dd>Avec une arme à feu : viser à la première personne (petit carré au milieu). Encore une fois pour revenir. En visant : molette de la souris, touche E ou bouton « 🔍 » pour zoomer (x2, x4, x8)</dd>
       <dt>Avion (aéroport ✈ au nord-ouest)</dt><dd>Z/W ou avancer : plus de gaz ; S : moins de gaz puis frein. Vers 150 km/h, Espace / « Monter » lève le nez et il décolle ; Maj / « Desc. » baisse le nez ; Q/D : virer. Lâche tout : il revient à plat. R : le remettre en état après un crash</dd>
+      <dt>Salle de boxe 🥊</dt><dd>À l'ouest de la piscine : mets-toi sur le carré rouge devant le ring, « Aller » : combat aux poings contre le ninja. Mets-le KO !</dd>
+      <dt>Police ⭐</dt><dd>Frapper ou tirer sur quelqu'un donne des étoiles. 1 étoile : la police vient t'arrêter (reste près d'eux = commissariat). 2 étoiles : elle tire. Éloigne-toi de la police assez longtemps pour perdre les étoiles</dd>
+      <dt>Stand de tir</dt><dd>Dans l'armurerie, carré orange à droite : « Aller ». Vise les cibles (🎯 Viser + zoom) : elles cassent et reviennent, tu gagnes des points</dd>
+      <dt>Piscine 🏊</dt><dd>Au nord-ouest (sur la carte) : monte l'escalier, saute dans l'eau, Sprint pour nager plus vite, Espace / « Saut » contre le bord pour sortir</dd>
       <dt>Dans l'eau</dt><dd>Sur place : il fait du sur-place la tête hors de l'eau. Contre le ponton : Espace / « Saut » pour sortir de l'eau</dd>
       <dt>Sous-marin (bout du ponton)</dt><dd>Maj / « Plonger » descend, Espace / « Monter » remonte ; va loin à l'est, la mer est profonde (épave 💰 sur la carte)</dd>
       <dt>Blessures</dt><dd>Les balles traversent le vrai corps : tête, cœur, colonne = mort ; poumon, foie, artères = hémorragie ; os cassés : on boite (jambe), on vise mal (bras). Tes blessures s'affichent sous ta vie et guérissent après un moment</dd>
