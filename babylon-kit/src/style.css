@@ -40,7 +40,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #sight { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid #ffffffd0;
   border-radius: 6px; box-shadow: 0 0 3px #000, inset 0 0 3px #000; pointer-events: none; }
 #sight i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff2b2b; box-shadow: 0 0 4px #ff2b2b; }
-.aim-btn, .zoom-btn { display: none; }
+.aim-btn, .zoom-btn, .guard-btn, .cover-btn { display: none; }
 #zoom-label { position: absolute; left: 50%; top: calc(50% - 56px); transform: translateX(-50%); color: #fff; font-weight: 800; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0000099 100%); }
 #status { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
@@ -104,6 +104,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #charsel { position: fixed; left: 0; right: 0; bottom: max(18px, env(safe-area-inset-bottom)); z-index: 11; display: flex; flex-direction: column;
   align-items: center; gap: 12px; pointer-events: none; }
 #charsel[hidden] { display: none; }
+#dressing { position: fixed; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); z-index: 11; display: flex; justify-content: center; pointer-events: none; }
+#dressing[hidden] { display: none; }
+.dr-box { pointer-events: auto; background: #000c; border-radius: 16px; padding: 10px 12px; max-width: min(96vw, 620px); max-height: 46vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px; }
+.dr-title { font-size: 18px; font-weight: 900; text-align: center; }
+.dr-row { display: flex; flex-direction: column; gap: 4px; }
+.dr-row > b { font-size: 14px; opacity: .85; }
+.dr-sw { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (orientation: landscape) {
+  #dressing { left: auto; right: max(10px, env(safe-area-inset-right)); top: 10px; bottom: 10px; width: min(52vw, 460px); align-items: center; }
+  .dr-box { max-height: 100%; }
+}
+.dr-sw button { width: 34px; height: 34px; border-radius: 10px; border: 2px solid #ffffff44; color: #fff; font-size: 13px; font-weight: 800; background: #ffffff22; }
+.dr-sw button.wide { width: auto; padding: 0 10px; }
+.dr-sw button.on { border-color: #4fc3f7; box-shadow: 0 0 0 2px #4fc3f7; }
+#dr-ok { align-self: center; border: 0; border-radius: 12px; padding: 10px 26px; font-size: 17px; font-weight: 900; background: #4fc3f7; color: #000; }
+.dr-note { font-size: 13px; opacity: .8; }
 #charsel > * { pointer-events: auto; }
 .cs-title { font-size: 22px; font-weight: 900; text-shadow: 0 2px 6px #000; }
 .cs-bar { display: flex; align-items: center; gap: 14px; background: #000b; border-radius: 16px; padding: 8px; }
@@ -167,6 +184,12 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
   body.armed .aim-btn { display: block; position: absolute; right: 18px; bottom: 246px; pointer-events: auto; padding: 10px 14px;
     border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }
   body.fp-aim .aim-btn { background: #e53935cc; }
+  /* guard (bare hands) and cover (on foot) */
+  body.fists .guard-btn, body.on-foot .cover-btn { display: block; position: absolute; bottom: 246px; pointer-events: auto; padding: 10px 12px;
+    border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 14px; }
+  body.fists .guard-btn { right: 150px; }
+  body.on-foot .cover-btn { right: 270px; }
+  body.in-cover .cover-btn { background: #6d4c41cc; }
   /* zoom: only while aiming in first person */
   body.fp-aim .zoom-btn { display: block; position: absolute; right: 18px; bottom: 300px; pointer-events: auto; padding: 10px 14px;
     border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }

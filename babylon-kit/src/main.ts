@@ -11,7 +11,8 @@ import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
+import { showAccessories } from './outfit';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, clothesPad, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -207,7 +208,7 @@ async function main(): Promise<void> {
   // bullets on vehicles: cars get holes, broken windows, flat tyres, a dead engine, fire;
   // helicopters and planes get holes and smoke, wrecked they fall
   let rangeScore = 0, rangeShots = 0;
-  const isPad = (label: string) => label === 'Combat de boxe' || pads.some((pd) => pd.label === label);
+  const isPad = (label: string) => label === 'Combat de boxe' || label === 'Vêtements' || pads.some((pd) => pd.label === label);
   vehicleShots.onHit = (body, p, dir, damage, shooter) => {
     // shooting range: the target breaks, points by how close to the centre
     const tg = rangeTargets.find((t) => t.up && t.mesh.physicsBody === body);
@@ -351,6 +352,10 @@ async function main(): Promise<void> {
     // the boxing ring pad
     const onRingPad = !driving && match === 'none' && Math.hypot(RING.pad.x - pp.x, RING.pad.z - pp.z) < 0.9;
     if (onRingPad && !shopItem) shopItem = 'Combat de boxe';
+    // the clothes shop pad
+    const onClothes = !driving && Math.hypot(clothesPad.x - pp.x, clothesPad.z - pp.z) < 1.0;
+    if (onClothes && !shopItem) shopItem = 'Vêtements';
+    if (onClothes && wasPressed('KeyF')) { clearPressed(); menus.openDressing(); }
     if (onRingPad && wasPressed('KeyF')) { clearPressed(); startMatch(); }
     if (match === 'fight') {
       matchT += dt;
@@ -384,7 +389,7 @@ async function main(): Promise<void> {
     }
     if (driving && wasPressed('KeyR')) driving.reset(scene);
 
-    if (menus.charselOpen) player.move(dt, Vector3.Zero()); // choosing a character: stand still
+    if (menus.charselOpen || menus.dressingOpen) player.move(dt, Vector3.Zero()); // choosing a character: stand still
     else player.step(dt, cam.yaw, cam.aimOrigin, cam.direction);
     menus.step(dt);
     for (const n of npcs) n.step(dt, player);
@@ -413,6 +418,7 @@ async function main(): Promise<void> {
         : driving instanceof Boat && driving.def.sub ? `Profondeur : ${driving.depth.toFixed(0)} m · ${touchUI ? 'Plonger / Monter' : 'Maj : plonger · Espace : monter'} · ${out}`
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
+      : shopItem === 'Vêtements' ? (touchUI ? 'Vêtements : se changer' : 'F : changer de vêtements')
       : isPad(shopItem) ? (touchUI ? `Aller : ${shopItem}` : `F : ${shopItem}`)
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`)
@@ -446,7 +452,7 @@ async function main(): Promise<void> {
     effects.update(dt);
     for (const n of npcs) n.render(dt);
     player.render(dt);
-    if (menus.charselOpen) {
+    if (menus.charselOpen || menus.dressingOpen) {
       menus.renderCharsel(dt);
     } else if (driving) {
       const t = driving.position.add(new Vector3(0, driving.kind === 'heli' || driving.kind === 'plane' ? 2.5 : 1.3, 0));
@@ -460,6 +466,7 @@ async function main(): Promise<void> {
     } else {
       cam.fp += ((player.fpAim ? 1 : 0) - cam.fp) * Math.min(1, dt * 10);
       // the eyes: in front of the face, so the head is not in the way
+      showAccessories(cam.fp < 0.3);
       const eye = cam.fp > 0.001 ? player.bonePos('Head').add(new Vector3(0, 0.09, 0)).add(player.forward.scale(0.16)) : undefined;
       cam.update(dt, player.position.add(new Vector3(0, CAMERA.height, 0)), undefined, player.alive ? player.aimW : 0, eye);
     }
@@ -487,7 +494,7 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : isPad(shopItem) ? 'Aller' : shopItem ? 'Prendre' : 'Monter';
+    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : shopItem === 'Vêtements' ? 'Habits' : isPad(shopItem) ? 'Aller' : shopItem ? 'Prendre' : 'Monter';
     if (enterBtn.textContent !== el) enterBtn.textContent = el;
     document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 
@@ -594,6 +601,9 @@ async function main(): Promise<void> {
     sight.hidden = driving !== null || !player.armed || !player.alive || cam.fp < 0.6;
     document.body.classList.toggle('armed', !driving && player.armed && player.alive);
     document.body.classList.toggle('fp-aim', player.fpAim);
+    document.body.classList.toggle('fists', !driving && player.alive && !player.weapon.model);
+    document.body.classList.toggle('on-foot', !driving && player.alive && !player.swimming);
+    document.body.classList.toggle('in-cover', !!player.cover);
     if (zoomBtn.textContent !== `🔍 x${cam.aimZoom}`) zoomBtn.textContent = `🔍 x${cam.aimZoom}`;
     zoomLabel.hidden = !player.fpAim || cam.aimZoom === 1;
     if (!zoomLabel.hidden) zoomLabel.textContent = `x${cam.aimZoom}`;

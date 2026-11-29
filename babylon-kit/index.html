@@ -57,6 +57,14 @@
     <button id="cs-ok">Jouer</button>
   </section>
 
+  <section id="dressing" hidden>
+    <div class="dr-box">
+      <div class="dr-title">👕 Magasin de vêtements</div>
+      <div id="dr-rows"></div>
+      <button id="dr-ok">C'est bon</button>
+    </div>
+  </section>
+
   <section id="wheel" hidden>
     <div class="w-box">
       <div class="w-head"><b id="w-title">Tes armes</b><button id="w-close" aria-label="Fermer">✕</button></div>
@@ -109,6 +117,9 @@
       <dt>Molette</dt><dd>Zoom caméra</dd>
       <dt>V / « 🎯 Viser »</dt><dd>Avec une arme à feu : viser à la première personne (petit carré au milieu). Encore une fois pour revenir. En visant : molette de la souris, touche E ou bouton « 🔍 » pour zoomer (x2, x4, x8)</dd>
       <dt>Avion (aéroport ✈ au nord-ouest)</dt><dd>Z/W ou avancer : plus de gaz ; S : moins de gaz puis frein. Vers 150 km/h, Espace / « Monter » lève le nez et il décolle ; Maj / « Desc. » baisse le nez ; Q/D : virer. Lâche tout : il revient à plat. R : le remettre en état après un crash</dd>
+      <dt>G / « 🛡️ Garde »</dt><dd>À mains nues : garder appuyé lève les poings devant le visage, les coups de face sont parés : tu prends environ 3 fois moins, un peu moins sur le côté, rien de paré dans le dos</dd>
+      <dt>T / « 🧱 Couvert »</dt><dd>Près d'une voiture ou d'un mur : tu t'accroupis derrière, les balles le touchent au lieu de toi. Vise pour te relever et tirer, recule pour sortir</dd>
+      <dt>👕 Vêtements</dt><dd>Magasin au nord de la maison : monte sur le tapis rose. Couleur du haut, du pantalon, des chaussures, casquette, chapeau, lunettes. Chaque personnage garde ses habits</dd>
       <dt>Salle de boxe 🥊</dt><dd>À l'ouest de la piscine : mets-toi sur le carré rouge devant le ring, « Aller » : combat aux poings contre le ninja. Mets-le KO !</dd>
       <dt>Police ⭐</dt><dd>Frapper ou tirer sur quelqu'un donne des étoiles. 1 étoile : la police vient t'arrêter (reste près d'eux = commissariat). 2 étoiles : elle tire. Éloigne-toi de la police assez longtemps pour perdre les étoiles</dd>
       <dt>Stand de tir</dt><dd>Dans l'armurerie, carré orange à droite : « Aller ». Vise les cibles (🎯 Viser + zoom) : elles cassent et reviennent, tu gagnes des points</dd>
@@ -135,6 +146,8 @@
     </div>
     <button class="aim-btn" data-key="KeyV">🎯 Viser</button>
     <button class="zoom-btn">🔍 x1</button>
+    <button class="guard-btn" data-key="KeyG">🛡️ Garde</button>
+    <button class="cover-btn" data-key="KeyT">🧱 Couvert</button>
   </div>
 
   <script type="module" src="./src/main.ts"></script>

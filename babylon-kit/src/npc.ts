@@ -234,6 +234,12 @@ export class Npc extends Actor {
   hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null, _point?: Vector3): void {
     if (!this.alive) return;
     if (dir.lengthSquared() > 0.01) this.lastHitDir = dir.normalizeToNew();
+    // the boxer blocks a blow now and then (guard up)
+    if (this.sport && kind === 'melee' && !this.action && Math.random() < 0.3) {
+      this.startAction('LeftBlock', { speed: 1.6, dur: 0.5, lockMove: true });
+      damage *= 0.15;
+      sfx.punch(false);
+    }
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
     if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));

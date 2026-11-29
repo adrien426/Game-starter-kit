@@ -1166,7 +1166,47 @@ function makeShop(x0: number, z0: number, x1: number, z1: number, front: 'minZ' 
   MAP.buildings.push([x0, z0, x1, z1]);
 }
 
+/** Clothes shop: standing on this pad opens the outfit choice. */
+export const clothesPad = new Vector3();
+export const CLOTHES_SHOP = { x0: 12, z0: 34, x1: 30, z1: 48 };
+
+function makeClothesShop(): void {
+  const { x0, z0, x1, z1 } = CLOTHES_SHOP;
+  makeShop(x0, z0, x1, z1, 'minZ', [19, 23], 4.2, '#f3e5f5', '#d7ccc8', 'VÊTEMENTS', ['#2a1033', '#f48fb1']);
+  MAP.icons.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, label: '👕', color: '#ad1457', name: 'Vêtements' });
+  // clothes racks along the side walls: a rail and folded-over shirts of every colour
+  const metal = colorMat('rail', '#9e9e9e', 0.3);
+  const cols = ['#c62828', '#1565c0', '#2e7d32', '#f9a825', '#6a1b9a', '#212121', '#f5f5f5', '#ef6c00', '#00838f', '#ad1457'];
+  for (const [xa, xb] of [[x0 + 0.8, x0 + 1.4], [x1 - 1.4, x1 - 0.8]]) {
+    for (const [za, zb] of [[z0 + 2, z0 + 6.5], [z0 + 7.5, z1 - 1.5]]) {
+      const xm = (xa + xb) / 2;
+      boxMinMax('rackPost', xm - 0.03, 0, za, xm + 0.03, 1.6, za + 0.06, metal, { physics: false });
+      boxMinMax('rackPost', xm - 0.03, 0, zb - 0.06, xm + 0.03, 1.6, zb, metal, { physics: false });
+      boxMinMax('rackRail', xm - 0.02, 1.55, za, xm + 0.02, 1.59, zb, metal);
+      for (let z = za + 0.25, k = 0; z < zb - 0.2; z += 0.32, k++) {
+        boxMinMax('shirt', xm - 0.24, 0.85, z - 0.05, xm + 0.24, 1.52, z + 0.05, colorMat('shirt' + (k % cols.length), cols[(k + Math.round(za)) % cols.length], 0.9), { physics: false, shadow: false });
+      }
+    }
+  }
+  // a big mirror on the back wall and a changing cabin
+  const mirror = new StandardMaterial('mirror', scene);
+  mirror.diffuseColor = new Color3(0.75, 0.82, 0.88); mirror.emissiveColor = new Color3(0.25, 0.28, 0.3); mirror.specularColor = new Color3(1, 1, 1); mirror.specularPower = 128;
+  boxMinMax('mirror', 18.5, 0.3, z1 - 0.22, 23.5, 2.6, z1 - 0.15, mirror, { physics: false });
+  const curtain = colorMat('curtain', '#880e4f', 0.95);
+  boxMinMax('cabin', 25, 0, z1 - 3.2, 25.08, 2.4, z1 - 0.15, curtain);
+  boxMinMax('cabin', 25, 0, z1 - 3.2, 28.5, 2.4, z1 - 3.12, curtain);
+  // the pad: stand on it to change clothes
+  const padMat = colorMat('clothesPadMat', '#f48fb1', 0.5);
+  padMat.emissiveColor = new Color3(0.55, 0.15, 0.3);
+  const pad = MeshBuilder.CreateGround('clothesPad', { width: 1.6, height: 1.6 }, scene);
+  pad.position.set(21, 0.07, z1 - 4);
+  pad.material = padMat;
+  pad.isPickable = false;
+  clothesPad.copyFrom(pad.position);
+}
+
 async function makeShops(): Promise<void> {
+  makeClothesShop();
   // car showroom, east of the house: the cars inside are real, take the one you want
   makeShop(46, 11, 100, 32, 'minZ', [47.5, 98.5], 5.2, '#e9ecef', '#f4f5f7', 'SHOWROOM AUTO', ['#101820', '#4fc3f7']);
   MAP.icons.push({ x: 73, z: 21, label: '🚗', color: '#0277bd', name: 'Showroom' });
