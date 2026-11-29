@@ -7,6 +7,7 @@ import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
 import { MAP } from './world';
+import { POOLS } from './water';
 
 export interface PlayerEvents { onHurt?: () => void; onHitTarget?: () => void }
 
@@ -210,11 +211,14 @@ export class Player extends Actor {
           this.shotQueued = 0;
           this.cooldown = 1 / w.fireRate;
           const gun = this.guns[this.weaponIndex]!;
-          const muzzle = muzzleWorld(gun);
+          // aiming through the sight: the bullet leaves along the line of sight (what you see is what
+          // you hit, like aiming down the sights), and a steady aim scatters much less
+          const muzzle = this.fpAim ? camPos.add(camDir.scale(0.6)) : muzzleWorld(gun);
+          const steady = this.fpAim ? 0.15 : 1;
           let hit = false;
           for (let k = 0; k < (w.pellets ?? 1); k++) { // shotgun: a spray of pellets
             const shaky = (this.broken.has('armR') ? 3 : 1) * (w.twoHands && this.broken.has('armL') ? 2 : 1); // a broken arm shakes
-            const res = fireBullet(muzzle, this.aimPoint, w.spread * shaky + (shaky > 1 ? 0.01 : 0), w.range, w.damage, this, w.twoHands, w.flame);
+            const res = fireBullet(muzzle, this.aimPoint, (w.spread * shaky + (shaky > 1 ? 0.01 : 0)) * (w.pellets ? 1 : steady), w.range, w.damage, this, w.twoHands, w.flame);
             hit ||= !!res.actor;
           }
           if (hit) this.events.onHitTarget?.();
@@ -274,6 +278,17 @@ export class Player extends Actor {
   /** A point on the pier just above the player when swimming right next to it (else null). */
   private pierEdge(): Vector3 | null {
     const p = this.position;
+    // in a pool, next to its side: out onto the deck around it
+    for (const pl of POOLS) {
+      if (p.x <= pl.x0 || p.x >= pl.x1 || p.z <= pl.z0 || p.z >= pl.z1) continue;
+      const dl = p.x - pl.x0, dr = pl.x1 - p.x, dn = p.z - pl.z0, df = pl.z1 - p.z, m = Math.min(dl, dr, dn, df);
+      if (m > 1.0) return null;
+      const out = 0.7;
+      if (m === dl) return new Vector3(pl.x0 - out, pl.deck, p.z);
+      if (m === dr) return new Vector3(pl.x1 + out, pl.deck, p.z);
+      if (m === dn) return new Vector3(p.x, pl.deck, pl.z0 - out);
+      return new Vector3(p.x, pl.deck, pl.z1 + out);
+    }
     for (const [x0, z0, x1, z1] of MAP.wood) {
       const cx = Math.max(x0, Math.min(x1, p.x)), cz = Math.max(z0, Math.min(z1, p.z));
       const d = Math.hypot(p.x - cx, p.z - cz);

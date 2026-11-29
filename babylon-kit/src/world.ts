@@ -6,8 +6,9 @@ import {
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
-import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA, AIRPORT } from './config';
+import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA, AIRPORT, POLICE } from './config';
 import { makeGun, placeGun } from './weapons';
+import { POOLS } from './water';
 
 export interface World {
   update(dt: number, playerPos: Vector3): void;
@@ -688,6 +689,87 @@ function makeAirport(): void {
   MAP.icons.push({ x: (x0 + x1) / 2, z, label: '✈', color: '#546e7a', name: 'Aéroport' });
 }
 
+/**
+ * Swimming pool, north-west of the centre: a hall with a 22 x 13 m pool. The decks around it are
+ * raised (1.6 m) so the pool sits on the ground: stairs at the entrance, the water 1.45 m deep.
+ * Swim, sprint to go faster, Space against the side to climb out.
+ */
+function makePool(): void {
+  const [x0, z0, x1, z1] = [-98, 14, -64, 38];
+  const H = 6, deck = 1.6, level = 1.45;
+  const [px0, pz0, px1, pz1] = [-92, 20, -70, 33]; // the pool
+  const wallMat = colorMat('poolWall', '#e8eef2', 0.7);
+  const tile = colorMat('poolTile', '#dfe9ee', 0.35);
+  const blue = colorMat('poolBlue', '#3aa6d0', 0.25);
+  // walls (door toward the road), roof, light
+  wall('x', z1, x0, x1, 0, H, [], wallMat);
+  wall('z', x0, z0, z1, 0, H, [], wallMat);
+  wall('z', x1, z0, z1, 0, H, [], wallMat);
+  wall('x', z0, x0, x1, 0, H, [{ a: -84.5, b: -78.5, bottom: 0, top: 3.4 }], wallMat);
+  boxMinMax('poolRoof', x0 - 0.3, H, z0 - 0.3, x1 + 0.3, H + 0.3, z1 + 0.3, colorMat('roof', '#5b5f66', 0.8));
+  boxMinMax('poolLobby', x0, 0, z0, x1, 0.04, pz0 - 2, tile, { shadow: false });
+  // the decks around the pool (raised) and the pool floor
+  boxMinMax('poolDeck', x0, 0, pz0 - 2, x1, deck, pz0, tile, { tile: 1 });
+  boxMinMax('poolDeck', x0, 0, pz1, x1, deck, z1, tile, { tile: 1 });
+  boxMinMax('poolDeck', x0, 0, pz0, px0, deck, pz1, tile, { tile: 1 });
+  boxMinMax('poolDeck', px1, 0, pz0, x1, deck, pz1, tile, { tile: 1 });
+  boxMinMax('poolFloor', px0, 0, pz0, px1, 0.03, pz1, blue, { shadow: false });
+  // blue lines on the floor (lanes)
+  const line = colorMat('poolLine', '#1d5f80', 0.4);
+  for (let z = pz0 + 2.6; z < pz1 - 1; z += 2.6) boxMinMax('poolLine', px0 + 1.5, 0.03, z - 0.12, px1 - 1.5, 0.04, z + 0.12, line, { physics: false, shadow: false });
+  // stairs from the lobby up to the deck (the feet walk on an invisible ramp)
+  const run = 3.2, sx0 = -84, sx1 = -79;
+  for (let k = 0; k < 8; k++) boxMinMax('poolStep', sx0, 0, pz0 - 2 - run + (k * run) / 8, sx1, (deck * (k + 1)) / 8, pz0 - 2, tile, { physics: false });
+  const ra = Math.atan2(deck, run);
+  box('poolRamp', new Vector3(sx1 - sx0, 0.1, Math.hypot(run, deck)), new Vector3((sx0 + sx1) / 2, deck / 2 - 0.05, pz0 - 2 - run / 2), tile, { rotX: -ra, shadow: false }).isVisible = false;
+  // the water
+  const water = MeshBuilder.CreateGround('poolWater', { width: px1 - px0, height: pz1 - pz0 }, scene);
+  water.position.set((px0 + px1) / 2, level, (pz0 + pz1) / 2);
+  const wm = new StandardMaterial('poolWaterMat', scene);
+  wm.diffuseColor = new Color3(0.2, 0.65, 0.85); wm.specularColor = new Color3(0.6, 0.6, 0.6); wm.alpha = 0.55;
+  wm.backFaceCulling = false;
+  water.material = wm; water.isPickable = false;
+  const light = new PointLight('poolLight', new Vector3((x0 + x1) / 2, H - 0.8, (z0 + z1) / 2), scene);
+  light.intensity = 40; light.range = 40;
+  POOLS.push({ x0: px0, z0: pz0, x1: px1, z1: pz1, level, deck });
+  MAP.buildings.push([x0, z0, x1, z1]);
+  MAP.icons.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, label: '🏊', color: '#0288d1', name: 'Piscine' });
+  // a sign over the door
+  const sgn = MeshBuilder.CreatePlane('poolSign', { width: 8, height: 1.4 }, scene);
+  sgn.position.set(-81.5, H - 0.9, z0 - 0.2);
+  const sm = new StandardMaterial('poolSignMat', scene);
+  sm.emissiveTexture = signTexture('PISCINE', '#01579b', '#e1f5fe'); sm.diffuseColor = Color3.Black(); sm.disableLighting = true;
+  sgn.material = sm; sgn.isPickable = false;
+}
+
+/** The boxing hall: a real ring (model from the 3D repository); the pad in front starts a fight. */
+export const RING = { x: -119, z: 28, top: 0.912, half: 3.5, pad: new Vector3(-119, 0, 22) };
+async function makeBoxingHall(): Promise<void> {
+  const [x0, z0, x1, z1] = [-136, 14, -102, 42];
+  makeShop(x0, z0, x1, z1, 'minZ', [-123, -115], 7, '#3a3433', '#6d5d52', 'BOXE', ['#1a1a1a', '#ff5252']);
+  MAP.icons.push({ x: RING.x, z: RING.z, label: '🥊', color: '#c62828', name: 'Salle de boxe' });
+  const c = await LoadAssetContainerAsync('models/arena/boxing_ring.glb', scene);
+  c.addAllToScene();
+  const holder = new TransformNode('ring', scene);
+  holder.position.set(RING.x, 0, RING.z);
+  for (const n of c.rootNodes) n.parent = holder;
+  c.meshes.forEach((m) => { m.receiveShadows = true; shadows?.addShadowCaster(m, false); m.isPickable = false; if (m.material) m.material.backFaceCulling = false; });
+  // the platform you stand on, and the ropes as invisible walls (nobody falls out)
+  const inv = colorMat('ringInv', '#000000');
+  boxMinMax('ringFloor', RING.x - 3.9, 0, RING.z - 3.9, RING.x + 3.9, RING.top, RING.z + 3.9, inv, { shadow: false }).isVisible = false;
+  const h = RING.half + 0.1, y0 = RING.top, y1 = RING.top + 1.6;
+  for (const [a, b, cc, dd] of [[-h, -h, h, -h + 0.1], [-h, h - 0.1, h, h], [-h, -h, -h + 0.1, h], [h - 0.1, -h, h, h]]) {
+    boxMinMax('rope', RING.x + a, y0, RING.z + b, RING.x + cc, y1, RING.z + dd, inv, { shadow: false }).isVisible = false;
+  }
+  // the pad in front of the ring
+  const padMat = colorMat('ringPad', '#ff5252', 0.5);
+  padMat.emissiveColor = new Color3(0.5, 0.08, 0.08);
+  const pd = MeshBuilder.CreateGround('ringPad', { width: 1.4, height: 1.4 }, scene);
+  pd.position.set(RING.pad.x, 0.08, RING.pad.z); pd.material = padMat; pd.isPickable = false;
+  const light = new PointLight('ringLight', new Vector3(RING.x, 6, RING.z), scene);
+  light.intensity = 45; light.range = 20;
+}
+
 /** Height of the sea floor at x (see makeSea). */
 export function seabedAt(x: number): number {
   const X1 = WATER.coastX, drop = 4.6;
@@ -928,6 +1010,70 @@ async function makeStadium(): Promise<void> {
 
 // ---------------------------------------------------------------- shops: car showroom, gun shop
 
+/** Shooting range targets: hit one and it breaks, a new one comes up a moment later. */
+export interface RangeTarget { mesh: Mesh; post: Mesh; lane: number; up: boolean; t: number }
+export const rangeTargets: RangeTarget[] = [];
+/** Pads that take you somewhere: stand on it, press F / the button. */
+export const pads: { at: Vector3; label: string; to: Vector3; yaw: number }[] = [];
+
+function targetTexture(): DynamicTexture {
+  const t = new DynamicTexture('targetTex', { width: 256, height: 256 }, scene, true);
+  const g = t.getContext() as CanvasRenderingContext2D;
+  g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, 256, 256);
+  for (let k = 10; k >= 1; k--) {
+    g.beginPath(); g.arc(128, 128, k * 12.6, 0, Math.PI * 2);
+    g.fillStyle = k <= 2 ? '#d32f2f' : k % 2 ? '#1b1b1b' : '#f4f1e8'; g.fill();
+  }
+  t.update();
+  return t;
+}
+
+/** Shooting range, next to the gun shop: 4 lanes, targets at 10 to 18 m that break and come back. */
+function makeRange(): void {
+  const [x0, z0, x1, z1] = [50, -30, 75.5, -14];
+  makeShop(x0, z0, x1, z1, 'maxZ', [72, 74.8], 4.2, '#4a4f55', '#6b6f74', 'STAND DE TIR', ['#101418', '#ff7043']);
+  MAP.icons.push({ x: 62, z: -22, label: '🎯', color: '#e64a19', name: 'Stand de tir' });
+  const wood = colorMat('rangeCounter', '#3e2f23', 0.6);
+  boxMinMax('rangeCounter', 70.2, 0, z0 + 1.2, 70.8, 1.05, z1 - 2.2, wood, {});
+  const sep = colorMat('rangeSep', '#2b2f33', 0.7);
+  for (const z of [-25.5, -22.5, -19.5]) boxMinMax('rangeSep', 66, 0, z - 0.05, 70.2, 2.2, z + 0.05, sep, {});
+  const back = colorMat('rangeBack', '#5d4037', 0.95); // sand bank behind the targets
+  boxMinMax('rangeBank', x0 + 0.3, 0, z0 + 0.3, x0 + 2.5, 2.5, z1 - 0.3, back, {});
+  const tex = targetTexture();
+  const tm = new StandardMaterial('targetMat', scene);
+  tm.diffuseTexture = tex; tm.specularColor = Color3.Black(); tm.emissiveColor = new Color3(0.25, 0.25, 0.25);
+  const postMat = colorMat('targetPost', '#6d4c41', 0.8);
+  for (let lane = 0; lane < 4; lane++) {
+    const post = MeshBuilder.CreateCylinder('targetPost', { height: 1.2, diameter: 0.07 }, scene);
+    post.material = postMat; post.isPickable = false;
+    const mesh = MeshBuilder.CreateBox('target', { width: 0.06, height: 0.9, depth: 0.9 }, scene); // faces +X (the shooters)
+    mesh.material = tm;
+    const t: RangeTarget = { mesh, post, lane, up: false, t: 0 };
+    rangeTargets.push(t);
+    placeTarget(t);
+  }
+  // pads: from the gun shop to the firing line and back
+  const padMat = colorMat('rangePad', '#ff7043', 0.5);
+  padMat.emissiveColor = new Color3(0.5, 0.2, 0.08);
+  for (const [x, z, label, tx, tz, yaw] of [[77.4, -21, 'Stand de tir', 72.6, -21, -Math.PI / 2], [73.6, -15.4, 'Retour armurerie', 78.6, -21, Math.PI / 2]] as const) {
+    const p = MeshBuilder.CreateGround('pad', { width: 1.3, height: 1.3 }, scene);
+    p.position.set(x, 0.08, z); p.material = padMat; p.isPickable = false;
+    pads.push({ at: p.position.clone(), label, to: new Vector3(tx, 0.2, tz), yaw });
+  }
+}
+
+/** A new target somewhere on its lane, 10 to 18 m from the firing line. */
+export function placeTarget(t: RangeTarget): void {
+  const x = 70 - 10 - Math.random() * 8, z = -27 + t.lane * 3 + (Math.random() - 0.5) * 0.8;
+  t.post.position.set(x, 0.6, z);
+  t.mesh.position.set(x, 1.55, z);
+  t.mesh.setEnabled(true);
+  t.post.setEnabled(true);
+  if (!t.mesh.physicsBody) new PhysicsAggregate(t.mesh, PhysicsShapeType.BOX, { mass: 0 }, scene);
+  else { t.mesh.physicsBody.disablePreStep = false; scene.onAfterPhysicsObservable.addOnce(() => { if (t.mesh.physicsBody) t.mesh.physicsBody.disablePreStep = true; }); }
+  t.up = true;
+}
+
 /** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
 export const gunShopCounter = new Vector3();
 /** Weapons hanging on the gun shop wall: walk up to one to take it. */
@@ -1016,6 +1162,11 @@ async function makeShops(): Promise<void> {
   pad.material = padMat;
   pad.isPickable = false;
   gunShopCounter.copyFrom(pad.position);
+  makeRange();
+  // the police station: its cars wait in front, you end up inside when arrested
+  const st = POLICE.station;
+  makeShop(st.x0, st.z0, st.x1, st.z1, 'maxZ', [34, 38], 4.2, '#d7dde6', '#9aa4b0', 'POLICE', ['#0d47a1', '#ffffff']);
+  MAP.icons.push({ x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, label: '👮', color: '#1565c0', name: 'Commissariat' });
 }
 
 // ---------------------------------------------------------------- build
@@ -1031,6 +1182,8 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   await makeStadium();
   await makeShops();
   makeAirport();
+  makePool();
+  await makeBoxingHall();
 
   const tmp = new Vector3();
   const world: World = {

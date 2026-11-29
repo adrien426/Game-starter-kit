@@ -31,15 +31,21 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Lucia : 6e personnage, modèle d'origine (non allégé, sans trous), squelette Mixamo posé automatiquement (tools/characters/autorig.mjs)
 - [x] Tirer sur les véhicules : trous de balles, vitres qui se fendent puis éclatent, pneus crevés (la voiture penche, freine et glisse), moteur touché qui fume puis meurt, réservoir ; trop abîmée : elle prend feu et explose (brûlée, blesse tout le monde autour). Hélicoptères et avions : trous, fumée, détruits ils tombent. Le garage répare (sauf une épave brûlée)
 - [x] Zoom en visant (première personne) : x2, x4, x8 (bouton « 🔍 », molette, touche E), la visée devient plus précise
+- [x] Tir en visant (première personne) : la balle part de l'œil, exactement où est le petit carré, presque sans dispersion ; une balle dans le crâne tue (sauf mâchoire / pommette)
+- [x] Stand de tir à côté de l'armurerie (carré orange dans l'armurerie) : 4 allées, cibles de 10 à 18 m qui cassent et reviennent, points selon le centre
+- [x] Piscine 🏊 au nord-ouest : grand bassin, escalier, on saute dedans, Sprint pour nager vite, Espace contre le bord pour sortir
+- [x] Police ⭐ : frapper / tirer sur quelqu'un = étoiles ; une voiture de police (gyrophares) par étoile vient, s'arrête près de toi, deux policiers (modèle SWAT du dépôt 3D) sortent : 1 étoile ils t'arrêtent (commissariat 👮), 2 étoiles et plus ils tirent ; s'éloigner de la police fait perdre les étoiles. Les passants ne ripostent plus tous : seuls ceux qu'on attaque (les durs) se défendent
+- [x] Choix du personnage : Adam ou Lucia (les autres sont des passants)
+- [x] Salle de boxe 🥊 (ouest de la piscine) : vrai ring (dépôt 3D), carré rouge devant = combat contre un ninja (Mixamo), aux poings, le premier KO perd, personne ne meurt, pas d'étoiles
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
-- [ ] Encore plus de modèles du Drive : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
+- [ ] Modèles : le dépôt GitHub « 3D » remplace le Drive (plus de limite de 10 Mo).
+- [ ] Encore plus de modèles : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
 - [ ] Plus d'animations du Drive : poses de corps (pack « dead bodies »), coups d'épée, vie quotidienne (motifect)
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
-- [ ] Piscine pour nager
-- [ ] Ville vivante : circulation, piétons, voler une voiture, police et étoiles de recherche
+- [ ] Ville vivante : circulation, piétons, voler une voiture
 - [ ] Sons (moteurs, pneus, ville), jour / nuit, pluie
 - [ ] Carte plus grande, avec des quartiers et des véhicules différents selon les endroits
 - [ ] Missions simples avec le GPS

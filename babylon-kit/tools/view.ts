@@ -16,5 +16,6 @@ const cam = new ArcRotateCamera('c', v === 'side' ? 0 : -Math.PI / 2, v === 'top
   cam.target = min.add(max).scale(0.5); cam.radius = max.subtract(min).length() * 1.2;
   (window as any).info = c.meshes.map((m) => `${m.name} ${m.material?.name} verts=${m.getTotalVertices()}`);
   engine.runRenderLoop(() => scene.render());
+  (window as any).scene = scene;
   (window as any).ready = true;
 })();

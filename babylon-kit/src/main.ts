@@ -9,9 +9,9 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -20,6 +20,7 @@ import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
 import { Boat } from './boat';
 import { Plane } from './plane';
+import { Police } from './police';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
 import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit, vehicleShots } from './combat';
@@ -43,6 +44,11 @@ async function main(): Promise<void> {
 
   progress('Démarrage de la physique Havok…', 0.05);
   const scene = new Scene(engine);
+  // every building has its light: a material only takes the 4 closest (else phones run out of shader slots)
+  // (the glTF loader raises it to the number of lights in the scene: put it back before each draw)
+  const capLights = () => { for (const m of scene.materials) { const mm = m as unknown as { maxSimultaneousLights?: number }; if ((mm.maxSimultaneousLights ?? 0) > 4) mm.maxSimultaneousLights = 4; } };
+  scene.onNewMaterialAddedObservable.add(() => setTimeout(capLights, 0));
+  scene.onBeforeRenderObservable.add(() => { if (scene.getFrameId() % 30 === 0) capLights(); });
   scene.clearColor = new Color4(0.62, 0.74, 0.88, 1);
   scene.skipPointerMovePicking = true;
   const havok = await HavokPhysics({ locateFile: () => havokWasm });
@@ -108,6 +114,16 @@ async function main(): Promise<void> {
   cars.push(...await Promise.all(PLANE_SPAWNS.map(([t, x, z, h]) => Plane.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
+  // the police: cars in front of the station, officers waiting inside (hidden until called)
+  const policeCars = await Promise.all(POLICE.station.cars.map(([x, z, h]) => Car.create(scene, shadows, 'police', x, z, h)));
+  cars.push(...policeCars);
+  const cops = await Promise.all(Array.from({ length: POLICE.officers }, (_, i) => Npc.create(scene, shadows, 'models/characters/police_swat.glb', 'cop', POLICE.station.inside[0] + (i % 4) - 1.5, POLICE.station.inside[1] + Math.floor(i / 4))));
+  npcs.push(...cops);
+  // the boxing ring opponent: a ninja (Mixamo), waits off stage until a fight starts
+  const fighter = await Npc.create(scene, shadows, 'models/characters/ninja.glb', 'fighter', RING.x + 2.4, RING.z + 2.4);
+  fighter.sport = true;
+  fighter.maxHealth = 140;
+  npcs.push(fighter);
   Npc.listen(npcs);
   actors.push(player, ...npcs);
 
@@ -129,6 +145,35 @@ async function main(): Promise<void> {
 
   // ------------------------------------------------------------ game loop
   let driving: Vehicle | null = null;
+  const police = new Police(scene, policeCars, cops, player, () => driving);
+  fighter.offDuty();
+  // ---- the boxing ring: a fight against the ninja, fists only, the first one down loses (nobody dies)
+  let match: 'none' | 'fight' | 'end' = 'none', matchT = 0;
+  const startMatch = () => {
+    player.selectWeapon(0); // gloves on: fists only
+    player.cc.setPosition(new Vector3(RING.x - 2.3, RING.top + PLAYER.height / 2 + 0.1, RING.z - 2.3));
+    player.cc.setVelocity(Vector3.Zero());
+    player.yaw = Math.PI / 4; cam.yaw = Math.PI / 4;
+    player.health = player.maxHealth; player.clearInjuries();
+    fighter.onDuty(new Vector3(RING.x + 2.3, RING.top + 0.05, RING.z + 2.3), player);
+    fighter.yaw = Math.PI * 1.25;
+    match = 'fight'; matchT = 0;
+    map?.showToast('🥊 Combat ! Mets le ninja KO');
+  };
+  const endMatch = (won: boolean) => {
+    match = 'end'; matchT = 0;
+    map?.showToast(won ? '🏆 Victoire ! Le ninja est KO' : '😵 KO… tu as perdu. Réessaie !');
+    if (!won) { player.health = Math.max(player.health, 40); player.clearInjuries(); }
+  };
+  const starsBox = $('stars');
+  police.onChange = (n) => { starsBox.textContent = '★'.repeat(n) + '☆'.repeat(5 - n); starsBox.hidden = n === 0; starsBox.classList.remove('flash'); void starsBox.offsetWidth; starsBox.classList.add('flash'); };
+  police.onArrested = () => {
+    if (driving) bailOut();
+    const [x, z] = POLICE.station.inside;
+    player.cc.setPosition(new Vector3(x, PLAYER.height / 2 + 0.2, z));
+    player.cc.setVelocity(Vector3.Zero());
+    map?.showToast('👮 Arrêté ! Tu es au commissariat. Les étoiles sont effacées.');
+  };
   let map: MapUI | null = null;
   let headDrop = 0; // how much the driver is lowered to fit under the roof
   let hint = '';
@@ -161,10 +206,23 @@ async function main(): Promise<void> {
 
   // bullets on vehicles: cars get holes, broken windows, flat tyres, a dead engine, fire;
   // helicopters and planes get holes and smoke, wrecked they fall
-  vehicleShots.onHit = (body, p, dir, damage) => {
+  let rangeScore = 0, rangeShots = 0;
+  const isPad = (label: string) => label === 'Combat de boxe' || pads.some((pd) => pd.label === label);
+  vehicleShots.onHit = (body, p, dir, damage, shooter) => {
+    // shooting range: the target breaks, points by how close to the centre
+    const tg = rangeTargets.find((t) => t.up && t.mesh.physicsBody === body);
+    if (tg) {
+      const c = tg.mesh.position, d = Math.hypot(p.y - c.y, p.z - c.z);
+      const pts = Math.max(1, 10 - Math.floor(d / 0.045));
+      if (shooter === player) { rangeScore += pts; rangeShots++; map?.showToast(`🎯 ${pts} point${pts > 1 ? 's' : ''} · total ${rangeScore} (${rangeShots} cible${rangeShots > 1 ? 's' : ''})`); }
+      effects.burst(p, 'dust'); effects.burst(p, 'spark');
+      tg.up = false; tg.t = 1.3; tg.mesh.setEnabled(false);
+      return true;
+    }
+    void damage;
     const v = cars.find((c) => c.body === body);
     if (!v) return false;
-    const power = Math.max(0.5, Math.min(2.5, damage / 30));
+    const power = Math.max(0.5, Math.min(2.5, (damage as number) / 30));
     if (v instanceof Car) v.shot(p, dir, power);
     else if (v instanceof Heli || v instanceof Plane) v.damage.bullet(p, dir, power);
     else return false;
@@ -280,7 +338,35 @@ async function main(): Promise<void> {
       let bd = 0.7;
       for (const w of wallWeapons) { const d = Math.abs(w.x - pp.x); if (d < bd) { bd = d; wallPick = w; } }
     }
-    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : '';
+    // pads that take you somewhere (gun shop <-> shooting range)
+    const onPad = driving ? undefined : pads.find((pd) => Math.hypot(pd.at.x - pp.x, pd.at.z - pp.z) < 0.9);
+    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : onPad ? onPad.label : '';
+    if (onPad && wasPressed('KeyF')) {
+      player.cc.setPosition(onPad.to.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
+      player.cc.setVelocity(Vector3.Zero());
+      player.yaw = onPad.yaw; cam.yaw = onPad.yaw;
+      clearPressed();
+      if (onPad.label === 'Stand de tir') { rangeScore = 0; rangeShots = 0; map?.showToast('Stand de tir : vise les cibles !'); }
+    }
+    // the boxing ring pad
+    const onRingPad = !driving && match === 'none' && Math.hypot(RING.pad.x - pp.x, RING.pad.z - pp.z) < 0.9;
+    if (onRingPad && !shopItem) shopItem = 'Combat de boxe';
+    if (onRingPad && wasPressed('KeyF')) { clearPressed(); startMatch(); }
+    if (match === 'fight') {
+      matchT += dt;
+      if (!fighter.alive || fighter.health < fighter.maxHealth * 0.12) { if (fighter.alive) fighter.hit(fighter.health + 1, new Vector3(0, 0, 1), 'melee', null); endMatch(true); }
+      else if (player.health < 15) endMatch(false);
+    } else if (match === 'end') {
+      matchT += dt;
+      if (matchT > 3) { // out of the ring, the ninja goes back to the locker room
+        match = 'none';
+        fighter.offDuty();
+        player.cc.setPosition(new Vector3(RING.pad.x + 1.5, PLAYER.height / 2 + 0.1, RING.pad.z - 1));
+        player.cc.setVelocity(Vector3.Zero());
+      }
+    }
+    // targets come back up
+    for (const t of rangeTargets) if (!t.up && (t.t -= dt) <= 0) placeTarget(t);
     if (atCounter && wasPressed('KeyF')) { clearPressed(); menus.openWheel(true); }
     if (wallPick && wasPressed('KeyF')) {
       const had = player.owned.has(wallPick.id);
@@ -306,9 +392,10 @@ async function main(): Promise<void> {
       if (c === driving) {
         const a = moveAxes();
         c.step(dt, { throttle: a.y, steer: a.x, handbrake: isDown('Space'), up: isDown('Space'), down: isDown('ShiftLeft') || isDown('ShiftRight'), boost: isDown('ShiftLeft') || isDown('ShiftRight') }, physics);
-      } else c.step(dt, null, physics);
+      } else c.step(dt, c instanceof Car ? c.ai : null, physics); // the police drive their own cars
     }
     world.update(dt, player.position);
+    police.step(dt);
     carHits();
     lampHits();
     // garage: drive in, stop, the car is repaired
@@ -326,9 +413,11 @@ async function main(): Promise<void> {
         : driving instanceof Boat && driving.def.sub ? `Profondeur : ${driving.depth.toFixed(0)} m · ${touchUI ? 'Plonger / Monter' : 'Maj : plonger · Espace : monter'} · ${out}`
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
+      : isPad(shopItem) ? (touchUI ? `Aller : ${shopItem}` : `F : ${shopItem}`)
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`)
       : player.nearEdge ? (touchUI ? 'Saut : sortir de l\'eau' : 'Espace : sortir de l\'eau') : world.hint;
+    if (match === 'fight') hint = `🥊 Ninja ${Math.round((fighter.health / fighter.maxHealth) * 100)} % · Toi ${Math.round(player.health)} %`;
     nearVehicle = !!near;
   });
 
@@ -398,7 +487,7 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : shopItem ? 'Prendre' : 'Monter';
+    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : isPad(shopItem) ? 'Aller' : shopItem ? 'Prendre' : 'Monter';
     if (enterBtn.textContent !== el) enterBtn.textContent = el;
     document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 
@@ -531,6 +620,7 @@ async function main(): Promise<void> {
   };
 
   progress('Prêt !', 1);
+  capLights(); // the glTF loader raised it on every model it loaded
   await scene.whenReadyAsync();
   $('loading').hidden = true;
   $('hud').hidden = false;
