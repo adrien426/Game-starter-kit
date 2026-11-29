@@ -7,6 +7,7 @@ import { CHARACTERS, WEAPONS, SETTINGS, CAMERA, QUALITY } from './config';
 import { audioState } from './combat';
 import { clearPressed, isDown } from './input';
 import type { Player } from './player';
+import { applyOutfit, loadOutfit, saveOutfit, partsOf, COLORS, type Outfit, type Part, type Accessory } from './outfit';
 
 const $ = (id: string) => document.getElementById(id)!;
 const BASE_SENS = { mouse: CAMERA.sensitivity, touch: CAMERA.touchSensitivity };
@@ -15,6 +16,8 @@ export class Menus {
   pauseOpen = false;
   wheelOpen = false;
   charselOpen = false;
+  /** In the clothes shop: the character turns like in the character choice. */
+  dressingOpen = false;
   /** The 3D world stops while one of these is open. */
   get paused(): boolean { return this.pauseOpen || this.wheelOpen; }
 
@@ -44,16 +47,17 @@ export class Menus {
     sens.value = SETTINGS.get('sens', '1');
     sens.addEventListener('input', () => { this.applySensitivity(Number(sens.value)); SETTINGS.set('sens', sens.value); });
     addEventListener('keydown', (e) => {
-      if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !this.charselOpen && !this.wheelOpen && $('bigmap').hidden && $('minigame').hidden) {
+      if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat && !this.charselOpen && !this.dressingOpen && !this.wheelOpen && $('bigmap').hidden && $('minigame').hidden) {
         this.pauseOpen ? this.closePause() : this.openPause();
       }
-      if (e.code === 'Tab') { e.preventDefault(); if (e.repeat || this.charselOpen) return; if (this.wheelOpen) this.closeWheel(); else if (!this.paused && this.canDrive()) this.openWheel(); }
+      if (e.code === 'Tab') { e.preventDefault(); if (e.repeat || this.charselOpen || this.dressingOpen) return; if (this.wheelOpen) this.closeWheel(); else if (!this.paused && this.canDrive()) this.openWheel(); }
     });
 
     // character choice
     $('cs-prev').addEventListener('click', () => this.pickCharacter(this.charIndex - 1));
     $('cs-next').addEventListener('click', () => this.pickCharacter(this.charIndex + 1));
     $('cs-ok').addEventListener('click', () => this.closeCharsel());
+    $('dr-ok').addEventListener('click', () => this.closeDressing());
     $('cs-name').textContent = CHARACTERS[this.charIndex].name;
 
     // weapon grid: a card (picture, name, ammo) per weapon, 3 per row, 2 rows, swipe sideways for more
@@ -134,6 +138,60 @@ export class Menus {
     if (token === this.loadToken) $('charsel').classList.remove('loading');
   }
 
+  // ------------------------------------------------------------ clothes shop
+
+  private outfit: Outfit = loadOutfit('');
+
+  openDressing(): void {
+    if (!this.canDrive()) return;
+    this.dressingOpen = true;
+    document.exitPointerLock?.();
+    this.outfit = loadOutfit(this.player.modelUrl);
+    this.buildDressing();
+    $('dressing').hidden = false;
+    document.body.classList.add('in-charsel');
+  }
+
+  private closeDressing(): void {
+    this.dressingOpen = false;
+    $('dressing').hidden = true;
+    document.body.classList.remove('in-charsel');
+    saveOutfit(this.player.modelUrl, this.outfit);
+    clearPressed();
+  }
+
+  private buildDressing(): void {
+    const rows = $('dr-rows');
+    rows.innerHTML = '';
+    const o = this.outfit;
+    const wear = () => applyOutfit(this.player.model.body.getScene(), this.player.model, o);
+    const row = (title: string, items: { label: string; color?: string; on: boolean; pick: () => void }[]) => {
+      const r = document.createElement('div'); r.className = 'dr-row';
+      const b = document.createElement('b'); b.textContent = title; r.appendChild(b);
+      const sw = document.createElement('div'); sw.className = 'dr-sw';
+      for (const it of items) {
+        const btn = document.createElement('button');
+        if (it.color) btn.style.background = it.color; else { btn.textContent = it.label; btn.classList.add('wide'); }
+        btn.title = it.label;
+        btn.classList.toggle('on', it.on);
+        btn.addEventListener('click', () => { it.pick(); wear(); this.buildDressing(); });
+        sw.appendChild(btn);
+      }
+      r.appendChild(sw); rows.appendChild(r);
+    };
+    const names: Record<Part, string> = { top: 'Haut', pants: 'Pantalon', shoes: 'Chaussures' };
+    const parts = partsOf(this.player.model);
+    for (const p of parts) row(names[p], COLORS.map((c) => ({ label: c ? c : 'Origine', color: c || undefined, on: o[p] === c, pick: () => { o[p] = c; } })));
+    if (!parts.length) {
+      const n = document.createElement('div'); n.className = 'dr-note';
+      n.textContent = 'Ses habits sont dessinés sur le modèle : ici on change seulement les accessoires.';
+      rows.appendChild(n);
+    }
+    const accs: [Accessory, string][] = [['none', 'Rien'], ['cap', '🧢 Casquette'], ['hat', '🎩 Chapeau'], ['glasses', '🕶️ Lunettes'], ['capGlasses', '🧢+🕶️']];
+    row('Accessoire', accs.map(([a, l]) => ({ label: l, on: o.acc === a, pick: () => { o.acc = a; } })));
+    if (o.acc === 'cap' || o.acc === 'hat' || o.acc === 'capGlasses') row('Couleur de l\'accessoire', COLORS.filter(Boolean).map((c) => ({ label: c, color: c, on: o.accColor === c, pick: () => { o.accColor = c; } })));
+  }
+
   /** While choosing: the character turns slowly in front of the camera. */
   renderCharsel(dt: number): void {
     const p = this.player;
@@ -143,15 +201,17 @@ export class Menus {
     p.anim.play('Idle');
     const f = p.feet;
     const portrait = innerHeight > innerWidth;
-    this.cam.position.set(f.x, f.y + (portrait ? 1.25 : 1.35), f.z - (portrait ? 3.6 : 2.9));
-    this.cam.setTarget(new Vector3(f.x, f.y + (portrait ? 0.85 : 1.0), f.z));
+    // in the clothes shop the panel is on the right (landscape) or at the bottom (portrait): the character moves aside
+    const side = this.dressingOpen && !portrait ? 0.75 : 0, low = this.dressingOpen && portrait ? -0.55 : 0;
+    this.cam.position.set(f.x + side, f.y + (portrait ? 1.25 : 1.35) + low, f.z - (portrait ? 3.6 : 2.9));
+    this.cam.setTarget(new Vector3(f.x + side, f.y + (portrait ? 0.85 : 1.0) + low, f.z));
   }
 
   // ------------------------------------------------------------ weapon wheel
 
   /** Each physics step: X tapped = next weapon, X held = wheel. */
   step(dt: number): void {
-    if (this.paused || this.charselOpen) return;
+    if (this.paused || this.charselOpen || this.dressingOpen) return;
     if (isDown('KeyX')) {
       this.xHeld += dt;
       if (this.xHeld > 0.3 && this.canDrive()) this.openWheel();

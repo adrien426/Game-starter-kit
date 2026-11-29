@@ -1,5 +1,6 @@
 // The player: movement relative to the camera, weapons (fists, pistol, rifle),
 // punch combo + kick, aiming over the shoulder, health and respawn.
+import { applyOutfit, loadOutfit } from './outfit';
 import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
 import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS, SETTINGS } from './config';
 import { Actor, Animator, HitKind, loadCharacter } from './character';
@@ -53,6 +54,8 @@ export class Player extends Actor {
   lethalDamage = 60;
   bleedScale = 0.5;
   isPlayer = true;
+  /** The character file, so each character keeps its own clothes. */
+  modelUrl = '';
   /** Never fully stuck: with both legs broken the player still drags himself along. */
   get moveFactor(): number { const m = super.moveFactor; return m === 0 ? 0.25 : m; }
   /** A hand on the wound only when both hands are free. */
@@ -63,6 +66,8 @@ export class Player extends Actor {
     const model = await loadCharacter(scene, shadows, url);
     const p = new Player(scene, model, spawn, PLAYER.maxHealth);
     p.shadows = shadows;
+    p.modelUrl = url;
+    applyOutfit(scene, model, loadOutfit(url));
     p.spawn = spawn.clone();
     onProgress('Chargement des armes…');
     p.guns = await Promise.all(WEAPONS.map((w) => (w.model ? makeGun(scene, shadows, w) : Promise.resolve(null))));
@@ -84,6 +89,8 @@ export class Player extends Actor {
     for (const g of Object.values(old.groups)) g.dispose();
     old.body.dispose(false, false); // materials are shared with other copies of the model
     this.model = m;
+    this.modelUrl = url;
+    applyOutfit(m.body.getScene(), m, loadOutfit(url));
     this.anim = new Animator(m.groups);
     this.anim.play('Idle');
     this.wounds = [];
