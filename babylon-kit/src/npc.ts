@@ -289,8 +289,9 @@ export class Npc extends Actor {
     if (!this.gun) return;
     const aiming = (this.state === 'fight' || this.state === 'arrest') && !this.action;
     this.aimW += ((aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 6);
-    this.gun.holder.setEnabled(this.alive);
-    if (this.alive) this.placeHeldGun();
+    const shown = this.alive && this.state !== 'off'; // an officer at the station: no gun lying around
+    this.gun.holder.setEnabled(shown);
+    if (shown) this.placeHeldGun();
   }
 
   /** Gun in the hand while fighting, in the thigh holster otherwise. */

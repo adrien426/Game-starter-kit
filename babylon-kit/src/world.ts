@@ -549,7 +549,7 @@ function makeCity(): void {
 
   // jump ramp, rising toward -Z
   const ramp = colorMat('ramp', '#d35400', 0.5);
-  box('ramp', new Vector3(6, 0.4, 12), new Vector3(42, 1.0, -26), ramp, { rotX: 0.2 });
+  box('ramp', new Vector3(6, 0.4, 12), new Vector3(20, 1.0, -100), ramp, { rotX: 0.2 }); // south of the city, in the open
 
   // pyramid of crates to crash into
   const crate = colorMat('crate', '#a8743f', 0.9);
@@ -1010,6 +1010,55 @@ async function makeStadium(): Promise<void> {
 
 // ---------------------------------------------------------------- shops: car showroom, gun shop
 
+/** The police station: front desk, offices, two cells with bars, a blue band outside, parking bays. */
+function makePoliceStation(): void {
+  const st = POLICE.station, [x0, z0, x1, z1] = [st.x0, st.z0, st.x1, st.z1];
+  makeShop(x0, z0, x1, z1, 'maxZ', [34, 38], 4.2, '#d7dde6', '#9aa4b0', 'POLICE', ['#0d47a1', '#ffffff']);
+  MAP.icons.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, label: '👮', color: '#1565c0', name: 'Commissariat' });
+  const blue = colorMat('policeBlue', '#0d47a1', 0.5), white = colorMat('policeWhite', '#f5f7fa', 0.6);
+  const dark = colorMat('policeDark', '#263238', 0.6), metal = colorMat('policeMetal', '#90a4ae', 0.35, 0.8);
+  const wood = colorMat('policeDesk', '#5d4037', 0.6), screen = colorMat('policeScreen', '#1e88e5', 0.2);
+  screen.emissiveColor = new Color3(0.1, 0.35, 0.7);
+  // outside: a blue band along the front, parking bays for the cars
+  boxMinMax('policeBand', x0, 2.7, z1 + 0.13, x1, 3.1, z1 + 0.2, blue, { physics: false, shadow: false });
+  const line = colorMat('bayLine', '#f2f2f2', 0.6); line.zOffset = -4;
+  for (const x of [27, 33, 39, 45]) boxMinMax('bayLine', x - 0.07, 0.015, -15.7, x + 0.07, 0.025, -10.3, line, { physics: false, shadow: false });
+  // the front desk (with a gap to pass), two computers
+  boxMinMax('frontDesk', x0 + 3, 0, -20.6, 34.2, 1.1, -19.8, wood, {});
+  boxMinMax('frontDesk', 37.8, 0, -20.6, x1 - 3, 1.1, -19.8, wood, {});
+  boxMinMax('deskTop', x0 + 2.9, 1.1, -20.7, 34.3, 1.16, -19.7, white, { physics: false });
+  boxMinMax('deskTop', 37.7, 1.1, -20.7, x1 - 2.9, 1.16, -19.7, white, { physics: false });
+  for (const x of [31, 41]) {
+    boxMinMax('pcScreen', x - 0.3, 1.16, -20.55, x + 0.3, 1.6, -20.5, screen, { physics: false });
+    boxMinMax('pcFoot', x - 0.05, 1.16, -20.5, x + 0.05, 1.22, -20.3, dark, { physics: false });
+  }
+  // offices: desks with screens and chairs
+  for (const [x, z] of [[29.5, -23.5], [42.5, -23.5]]) {
+    boxMinMax('officeDesk', x - 1, 0, z - 0.5, x + 1, 0.78, z + 0.5, wood, {});
+    boxMinMax('officeScreen', x - 0.3, 0.78, z - 0.4, x + 0.3, 1.2, z - 0.35, screen, { physics: false });
+    boxMinMax('chair', x - 0.25, 0, z + 0.7, x + 0.25, 0.5, z + 1.2, dark, {});
+    boxMinMax('chairBack', x - 0.25, 0.5, z + 1.1, x + 0.25, 1.0, z + 1.2, dark, { physics: false });
+  }
+  // two cells at the back, with bars (a gap in each = the door, left open)
+  const cz0 = z0 + 0.2, cz1 = z0 + 4.2;
+  boxMinMax('cellWall', 36 - 0.1, 0, cz0, 36 + 0.1, 3.2, cz1, white, {});
+  for (const [ca, cb] of [[x0 + 3, 36], [36, x1 - 3]]) {
+    boxMinMax('cellWall', ca - 0.1, 0, cz0, ca + 0.1, 3.2, cz1, white, {});
+    boxMinMax('cellBench', ca + 0.4, 0, cz0 + 0.2, cb - 0.6, 0.45, cz0 + 0.8, metal, {});
+    for (let x = ca + 0.25; x < cb - 0.1; x += 0.22) {
+      if (x > (ca + cb) / 2 - 0.5 && x < (ca + cb) / 2 + 0.5) continue; // the open door
+      const bar = MeshBuilder.CreateCylinder('cellBar', { height: 3.2, diameter: 0.05, tessellation: 6 }, scene);
+      bar.position.set(x, 1.6, cz1); bar.material = metal; bar.isPickable = false;
+    }
+    boxMinMax('cellTop', ca, 3.0, cz1 - 0.05, cb, 3.2, cz1 + 0.05, metal, { physics: false });
+    const mid = (ca + cb) / 2; // the bars block, except the open door
+    boxMinMax('cellBars', ca, 0, cz1 - 0.05, mid - 0.5, 3, cz1 + 0.05, metal, { shadow: false }).isVisible = false;
+    boxMinMax('cellBars', mid + 0.5, 0, cz1 - 0.05, cb, 3, cz1 + 0.05, metal, { shadow: false }).isVisible = false;
+  }
+  // a flag of blue on the wall and a light
+  boxMinMax('wallFlag', 34, 2.2, z0 + 4.3, 38, 3.4, z0 + 4.35, blue, { physics: false, shadow: false });
+}
+
 /** Shooting range targets: hit one and it breaks, a new one comes up a moment later. */
 export interface RangeTarget { mesh: Mesh; post: Mesh; lane: number; up: boolean; t: number }
 export const rangeTargets: RangeTarget[] = [];
@@ -1164,9 +1213,7 @@ async function makeShops(): Promise<void> {
   gunShopCounter.copyFrom(pad.position);
   makeRange();
   // the police station: its cars wait in front, you end up inside when arrested
-  const st = POLICE.station;
-  makeShop(st.x0, st.z0, st.x1, st.z1, 'maxZ', [34, 38], 4.2, '#d7dde6', '#9aa4b0', 'POLICE', ['#0d47a1', '#ffffff']);
-  MAP.icons.push({ x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, label: '👮', color: '#1565c0', name: 'Commissariat' });
+  makePoliceStation();
 }
 
 // ---------------------------------------------------------------- build
