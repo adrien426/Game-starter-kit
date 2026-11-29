@@ -594,6 +594,9 @@ async function main(): Promise<void> {
     sight.hidden = driving !== null || !player.armed || !player.alive || cam.fp < 0.6;
     document.body.classList.toggle('armed', !driving && player.armed && player.alive);
     document.body.classList.toggle('fp-aim', player.fpAim);
+    document.body.classList.toggle('fists', !driving && player.alive && !player.weapon.model);
+    document.body.classList.toggle('on-foot', !driving && player.alive && !player.swimming);
+    document.body.classList.toggle('in-cover', !!player.cover);
     if (zoomBtn.textContent !== `🔍 x${cam.aimZoom}`) zoomBtn.textContent = `🔍 x${cam.aimZoom}`;
     zoomLabel.hidden = !player.fpAim || cam.aimZoom === 1;
     if (!zoomLabel.hidden) zoomLabel.textContent = `x${cam.aimZoom}`;

@@ -7,6 +7,8 @@ import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
 import { MAP } from './world';
+import { NOT_CHARS } from './config';
+import { PhysicsEngineV2, PhysicsRaycastResult } from '@babylonjs/core';
 import { POOLS } from './water';
 
 export interface PlayerEvents { onHurt?: () => void; onHitTarget?: () => void }
@@ -28,6 +30,11 @@ export class Player extends Actor {
   combo = 0;
   /** Climbing out of the water: where the player ends up (on the pier). */
   climbOut: Vector3 | null = null;
+  /** Hands up in front of the face (fists): blows from the front do almost nothing. */
+  guarding = false;
+  /** Crouched behind a car / a wall: direction toward the cover (null: not in cover). */
+  cover: Vector3 | null = null;
+  private coverRay = new PhysicsRaycastResult();
   nearEdge = false;
   /** First-person aim (V / the "Viser" button): the camera goes to the eyes, a sight in the middle. */
   fpAim = false;
@@ -156,6 +163,11 @@ export class Player extends Actor {
     if (wasPressed('KeyV') && this.armed) this.fpAim = !this.fpAim;
     if (!this.armed || this.swimming || !this.alive) this.fpAim = false;
     this.aiming = this.armed && !this.swimming && (this.fpAim || aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
+    // guard: G / the "Garde" button, bare hands only
+    this.guarding = isDown('KeyG') && !this.armed && !this.weapon.melee && !this.swimming && !this.action;
+    // cover: T / the "Couvert" button, next to a car or a wall
+    if (wasPressed('KeyT')) { if (this.cover) this.cover = null; else this.takeCover(camYaw); }
+    if (this.cover && (this.swimming || !this.alive || this.airTime > 0.3)) this.cover = null;
     this.aimW += ((this.aiming ? 1 : 0) - this.aimW) * Math.min(1, dt * 12);
 
     // aim point: what is under the crosshair
@@ -169,6 +181,13 @@ export class Player extends Actor {
     let speed = amount < 0.05 ? 0 : sprint() && !this.aiming && !this.noBreath && this.moveFactor === 1 ? PLAYER.sprintSpeed : amount < 0.5 || this.aiming ? PLAYER.walkSpeed + (this.aiming ? 0.6 : 0) : PLAYER.runSpeed;
     this.swimFast = this.swimming && sprint();
     if (this.swimming) speed = amount < 0.05 ? 0 : this.swimFast ? 3.4 : 1.8;
+    if (this.guarding) speed = Math.min(speed, PLAYER.walkSpeed * 0.7);
+    if (this.cover) {
+      // in cover: only slide along it, crouched; stepping back leaves it
+      const n = this.cover, away = -(this.wish.x * n.x + this.wish.z * n.z);
+      if (amount > 0.05 && away > 0.7) this.cover = null;
+      else { const along = this.wish.subtract(n.scale(this.wish.x * n.x + this.wish.z * n.z)); this.wish.copyFrom(along); speed = Math.min(speed, 1.2); }
+    }
     if (this.action?.lockMove) speed = 0;
     if (amount > 0.05) this.wish.normalize();
     if (this.aiming) this.turnToward(camYaw, dt, 20);
@@ -193,7 +212,7 @@ export class Player extends Actor {
         this.combatT = 0;
       }
     } else if (!this.armed) {
-      if (firePressed) {
+      if (firePressed && !this.guarding) {
         if (!this.action) this.punch(camYaw);
         else if (this.action.name !== 'MmaKick') this.queuedPunch = true;
       }
@@ -314,9 +333,33 @@ export class Player extends Actor {
     this.combatT = 0;
   }
 
+  /** Looks for a car / a wall next to the player (camera side first) and crouches behind it. */
+  private takeCover(camYaw: number): void {
+    const engine = this.model.body.getScene().getPhysicsEngine() as PhysicsEngineV2;
+    const feet = this.feet;
+    let best: { d: number; dir: Vector3; p: Vector3 } | null = null;
+    for (let k = 0; k < 12; k++) {
+      const a = camYaw + (k * Math.PI * 2) / 12, dir = new Vector3(Math.sin(a), 0, Math.cos(a));
+      const from = feet.add(new Vector3(0, 0.6, 0));
+      engine.raycastToRef(from, from.add(dir.scale(2.2)), this.coverRay, { collideWith: NOT_CHARS });
+      if (!this.coverRay.hasHit) continue;
+      const d = Vector3.Distance(from, this.coverRay.hitPointWorld) + (k === 0 ? -0.3 : 0); // in front of the camera: preferred
+      if (!best || d < best.d) best = { d, dir, p: this.coverRay.hitPointWorld.clone() };
+    }
+    if (!best) return;
+    const n = best.dir; // toward the cover
+    const at = new Vector3(best.p.x - n.x * 0.5, this.cc.getPosition().y, best.p.z - n.z * 0.5);
+    this.cc.setPosition(at);
+    this.yaw = Math.atan2(n.x, n.z);
+    this.cover = n;
+  }
+
   private chooseAnimation(amount: number): void {
     if (this.action) return;
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
+    // in cover and not aiming: crouched behind it (first frame of Mixamo "Cover To Stand")
+    if (this.cover && !(this.armed && this.aimW > 0.3)) { this.anim.play('CoverToStand', 0.0001); return; }
+    if (this.guarding) return this.anim.play('FightIdle');
     if (this.swimming) return hs < 0.5 ? this.anim.play('TreadingWater') : this.anim.play('Swimming2', Math.max(0.6, Math.min(1.8, hs / 1.2))); // still: treading water, head out
     if (this.airTime > 0.15) return this.anim.play('Falling');
     if (this.armed && this.aimW > 0.3) {
@@ -346,6 +389,8 @@ export class Player extends Actor {
   hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {
     if (!this.alive || this.driving) return;
     if (dir.lengthSquared() > 0.01) this.lastHitDir = dir.normalizeToNew();
+    // guard up and the blow comes from the front: the arms take it
+    if (kind === 'melee' && this.guarding && Vector3.Dot(dir, this.forward) < -0.2) { damage *= 0.08; sfx.punch(false); if (damage < 2) return; }
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
     this.events.onHurt?.();
@@ -377,6 +422,13 @@ export class Player extends Actor {
   /** Every rendered frame: gun in the hand. */
   /** After the animations: pistol stance, then the gun follows the hand. */
   poseArms(): void {
+    if (this.guarding && this.alive && !this.driving) { // both fists in front of the face
+      const f = this.forward, right = new Vector3(f.z, 0, -f.x), head = this.bonePos('Head');
+      const at = head.add(f.scale(0.22)).add(new Vector3(0, -0.04, 0));
+      this.ik2('RightArm', 'RightForeArm', 'RightHand', at.add(right.scale(0.07)), new Vector3(0, -1, 0).add(right.scale(0.6)));
+      this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', at.subtract(right.scale(0.07)), new Vector3(0, -1, 0).subtract(right.scale(0.6)));
+      this.curlHand('Right'); this.curlHand('Left');
+    }
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving || !this.alive) return;
     if (g.def.melee) return this.meleeArms(g);

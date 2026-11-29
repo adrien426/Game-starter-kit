@@ -40,7 +40,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; col
 #sight { position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px; border: 2px solid #ffffffd0;
   border-radius: 6px; box-shadow: 0 0 3px #000, inset 0 0 3px #000; pointer-events: none; }
 #sight i { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: #ff2b2b; box-shadow: 0 0 4px #ff2b2b; }
-.aim-btn, .zoom-btn { display: none; }
+.aim-btn, .zoom-btn, .guard-btn, .cover-btn { display: none; }
 #zoom-label { position: absolute; left: 50%; top: calc(50% - 56px); transform: translateX(-50%); color: #fff; font-weight: 800; font-size: 14px; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0000099 100%); }
 #status { position: absolute; left: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
@@ -167,6 +167,12 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
   body.armed .aim-btn { display: block; position: absolute; right: 18px; bottom: 246px; pointer-events: auto; padding: 10px 14px;
     border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }
   body.fp-aim .aim-btn { background: #e53935cc; }
+  /* guard (bare hands) and cover (on foot) */
+  body.fists .guard-btn, body.on-foot .cover-btn { display: block; position: absolute; bottom: 246px; pointer-events: auto; padding: 10px 12px;
+    border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 14px; }
+  body.fists .guard-btn { right: 150px; }
+  body.on-foot .cover-btn { right: 270px; }
+  body.in-cover .cover-btn { background: #6d4c41cc; }
   /* zoom: only while aiming in first person */
   body.fp-aim .zoom-btn { display: block; position: absolute; right: 18px; bottom: 300px; pointer-events: auto; padding: 10px 14px;
     border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }

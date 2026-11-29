@@ -38,6 +38,8 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Choix du personnage : Adam ou Lucia (les autres sont des passants)
 - [x] Salle de boxe 🥊 (ouest de la piscine) : vrai ring (dépôt 3D), carré rouge devant = combat contre un ninja (Mixamo), aux poings, le premier KO perd, personne ne meurt, pas d'étoiles
 - [x] Commissariat aménagé : accueil, bureaux avec ordinateurs, deux cellules à barreaux, bande bleue, places de parking ; plus de pistolets par terre ; le tremplin orange déplacé au sud
+- [x] Garde 🛡️ (mains nues) : poings devant le visage, les coups de face ne font presque rien ; le ninja bloque aussi parfois
+- [x] Se mettre à couvert 🧱 derrière une voiture ou un mur (accroupi, animation « Cover To Stand » du dépôt) : les balles touchent l'obstacle ; viser = se relever ; reculer = sortir
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
