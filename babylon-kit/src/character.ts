@@ -344,6 +344,70 @@ export class Actor {
     }
   }
 
+  // ---- how the body falls and how a wounded body holds itself
+  /** Each death is a little different: extra bends of the head, arms, legs and back on the last pose. */
+  deathBends: [string, number, number, number][] | null = null;
+  /** Direction of the last hit (the body falls away from it). */
+  lastHitDir = new Vector3(0, 0, 1);
+
+  /**
+   * Picks the fall for this death: shot in the head / heart / spine = the body drops at once
+   * (backward if hit from the front, forward from behind); bled out = on the knees first, then down;
+   * a car = thrown; a blow = staggers back. Returns [first clip, then clip (or '')].
+   */
+  chooseDeath(kind: HitKind): [string, string, number] {
+    const cause = this.lastWound?.cause ?? 'body';
+    const fromBehind = Vector3.Dot(this.lastHitDir, this.forward) > 0.2;
+    const r = Math.random;
+    const rnd = (k: number) => (r() - 0.5) * 2 * k;
+    this.deathBends = [
+      ['Neck', rnd(0.25), rnd(0.7), rnd(0.3)], ['Head', rnd(0.2), rnd(0.5), rnd(0.2)],
+      ['Spine1', rnd(0.15), rnd(0.35), rnd(0.25)],
+      ['LeftArm', rnd(0.6), rnd(0.5), rnd(0.8)], ['RightArm', rnd(0.6), rnd(0.5), rnd(0.8)],
+      ['LeftForeArm', 0, rnd(0.6), rnd(0.9)], ['RightForeArm', 0, rnd(0.6), rnd(0.9)],
+      ['LeftUpLeg', rnd(0.35), rnd(0.25), rnd(0.3)], ['RightUpLeg', rnd(0.35), rnd(0.25), rnd(0.3)],
+      ['LeftLeg', Math.abs(rnd(0.9)), 0, 0], ['RightLeg', Math.abs(rnd(0.9)), 0, 0],
+    ];
+    if (kind === 'bleed' || cause === 'bleed') return ['Defeat', 'Dying', 1]; // on the knees, then falls
+    if (kind === 'car') return ['FallFlat', '', 1.3];
+    if (cause === 'head' || cause === 'spine' || cause === 'heart') return [fromBehind ? 'FallFlat' : 'Dying', '', 1.35]; // drops at once
+    if (kind === 'melee') return [r() < 0.5 ? 'Dying' : 'FallFlat', '', 1.1];
+    return [fromBehind ? 'FallFlat' : r() < 0.7 ? 'Dying' : 'FallFlat', '', 0.9 + r() * 0.3];
+  }
+
+  /**
+   * After the animations: a dead body gets its own bends (no two the same); a wounded one
+   * keeps a hand pressed on its wound, and one lying on the ground moves a little.
+   */
+  postPose(time: number): void {
+    const a = this.action;
+    if (!this.alive) {
+      if (!this.deathBends || !a) return;
+      const k = Math.min(1, a.t / Math.max(0.4, a.dur));
+      for (const [b, x, y, z] of this.deathBends) {
+        const n = this.model.nodes.get(b);
+        if (n?.rotationQuaternion) n.rotationQuaternion.multiplyInPlace(Quaternion.FromEulerAngles(x * k, y * k, z * k));
+      }
+      return;
+    }
+    // lying on the ground, alive: writhes a little
+    if (a?.hold) {
+      const n = this.model.nodes.get('Spine1'), hd = this.model.nodes.get('Head');
+      n?.rotationQuaternion?.multiplyInPlace(Quaternion.FromEulerAngles(Math.sin(time * 1.7) * 0.06, Math.sin(time * 1.1) * 0.08, 0));
+      hd?.rotationQuaternion?.multiplyInPlace(Quaternion.FromEulerAngles(0, Math.sin(time * 0.9) * 0.4, 0));
+    }
+    // a hand pressed on the last wound of the trunk (the left one: the right may hold a gun)
+    if (!this.holdsWound || (a && !a.hold)) return;
+    const wd = [...this.wounds].reverse().find((x) => /Spine|Hips|Neck/.test(x.bone.name));
+    if (!wd) return;
+    const p = Vector3.TransformCoordinates(wd.local, wd.bone.computeWorldMatrix(true));
+    const out = p.subtract(this.bonePos('Spine1')); out.y = 0;
+    const target = p.add(out.normalize().scale(0.05));
+    if (Vector3.Distance(target, this.bonePos('LeftArm')) < 0.62) this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', target, new Vector3(0, -1, 0).subtract(this.forward.scale(0.3)), 0.9);
+  }
+  /** Set by the NPC / player: a free hand to press on the wound. */
+  get holdsWound(): boolean { return this.alive && this.wounds.length > 0 && this.health < this.maxHealth * 0.85; }
+
   /** The bone (of the hit list) closest to a point, relative to its thickness. */
   closestBone(p: Vector3): string {
     let best = 'Spine1', bd = Infinity;

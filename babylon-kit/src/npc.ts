@@ -65,6 +65,7 @@ export class Npc extends Actor {
     if (this.state === 'dead') {
       this.deadT += dt;
       this.tickAction(dt);
+      if (!this.action && this.thenClip) { this.startAction(this.thenClip, { hold: true, lockMove: true }); this.thenClip = ''; }
       if (this.deadT > NPC.respawnTime) this.respawn();
       return;
     }
@@ -169,15 +170,18 @@ export class Npc extends Actor {
   }
 
   downed = false;
+  /** Not while aiming a pistol (both hands on it). */
+  get holdsWound(): boolean { return super.holdsWound && !(this.gun && this.state === 'fight'); }
   private downT = 0;
   private savedGun: Gun | null = null;
 
   hit(damage: number, dir: Vector3, kind: HitKind, from: Actor | null, _point?: Vector3): void {
     if (!this.alive) return;
+    if (dir.lengthSquared() > 0.01) this.lastHitDir = dir.normalizeToNew();
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
     if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
-    if (this.health <= 0) return this.die();
+    if (this.health <= 0) return this.die(kind);
     if (!this.downed && (kind !== 'bullet' || damage >= 20 || Math.random() < 0.5)) {
       this.startAction(Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit', { speed: 1.5, dur: 0.5, lockMove: true });
     }
@@ -185,10 +189,13 @@ export class Npc extends Actor {
     if (this.role === 'civilian') this.flee(from ? from.feet : this.feet.subtract(dir));
   }
 
-  private die(): void {
+  private thenClip = '';
+  private die(kind: HitKind = 'bullet'): void {
     this.state = 'dead';
     this.deadT = 0;
-    this.startAction(Math.random() < 0.5 ? 'Dying' : 'FallFlat', { hold: true, lockMove: true });
+    const [first, then, speed] = this.chooseDeath(kind);
+    this.thenClip = then;
+    this.startAction(first, { hold: !then, lockMove: true, speed, ...(then ? { dur: 1.6 } : {}) });
     sfx.hurt();
     const at = this.feet.clone();
     setTimeout(() => effects.bloodPool(at), 1200);

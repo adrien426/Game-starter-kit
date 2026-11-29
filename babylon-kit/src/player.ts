@@ -43,6 +43,8 @@ export class Player extends Actor {
   isPlayer = true;
   /** Never fully stuck: with both legs broken the player still drags himself along. */
   get moveFactor(): number { const m = super.moveFactor; return m === 0 ? 0.25 : m; }
+  /** A hand on the wound only when both hands are free. */
+  get holdsWound(): boolean { return super.holdsWound && !this.weapon.model && !this.action; }
 
   static async create(scene: Scene, shadows: ShadowGenerator | null, spawn: Vector3, onProgress: (t: string) => void, url = PLAYER.model): Promise<Player> {
     onProgress('Chargement du personnage…');
@@ -279,6 +281,7 @@ export class Player extends Actor {
 
   hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {
     if (!this.alive || this.driving) return;
+    if (dir.lengthSquared() > 0.01) this.lastHitDir = dir.normalizeToNew();
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
     this.events.onHurt?.();
@@ -286,7 +289,8 @@ export class Player extends Actor {
     if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 8 : COMBAT.meleeKnockback).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
     if (this.health <= 0) {
       this.deadT = 0;
-      this.startAction('Dying', { hold: true, lockMove: true });
+      const [first, , speed] = this.chooseDeath(kind);
+      this.startAction(first === 'Defeat' ? 'Dying' : first, { hold: true, lockMove: true, speed });
       effects.bloodPool(this.feet);
     } else if (kind !== 'bullet' || damage >= 20) {
       this.startAction(Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit', { speed: 1.5, dur: 0.5, lockMove: true });
@@ -364,10 +368,14 @@ export class Player extends Actor {
     this.ik2('RightArm', 'RightForeArm', 'RightHand', hand, elbowDown.add(right.scale(0.7)));
     const grip = this.gripHand('Right', dir); // the handle across the palm
     this.curlHand('Right'); // fingers closed on it
-    if (id !== 'knife') { // the other hand just below on the handle
-      const low = grip.subtract(dir.scale(0.1));
-      this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', low.subtract(grip.subtract(this.bonePos('RightHand'))), elbowDown.subtract(right.scale(0.7)));
-      this.gripHand('Left', dir);
+    if (id !== 'knife') { // the other hand just below on the handle: aim the wrist, see where the palm lands, correct
+      const low = grip.subtract(dir.scale(0.095));
+      let target = low.subtract(grip.subtract(this.bonePos('RightHand')));
+      for (let k = 0; k < 3; k++) {
+        this.ik2('LeftArm', 'LeftForeArm', 'LeftHand', target, elbowDown.subtract(right.scale(0.7)));
+        const palm = this.gripHand('Left', dir);
+        target = target.add(low.subtract(palm));
+      }
       this.curlHand('Left');
     }
     placeGun(g, grip, dir);

@@ -408,6 +408,9 @@ async function main(): Promise<void> {
   scene.onAfterAnimationsObservable.add(() => {
     if (player.aimW > 0.05 && !driving) player.bendSpine(-cam.pitch * 0.9 * player.aimW);
     player.poseArms();
+    const now = performance.now() / 1000;
+    for (const n of npcs) n.postPose(now); // dead bodies: each its own pose; the wounded hold their wound
+    if (!driving) player.postPose(now);
     for (const n of npcs) {
       if (!n.gun || !n.alive) continue;
       if (!n.action) n.pistolArms(n.aimAt, n.aimW);
