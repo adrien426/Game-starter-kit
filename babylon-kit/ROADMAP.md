@@ -27,11 +27,11 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Dans l'eau profonde on remonte vite à la surface ; mains fermées sur le manche, gestes du katana / de la batte devant le corps
 - [x] Nage : sur place on fait du sur-place la tête hors de l'eau (animation Floating du Drive), on nage en avançant ; on se met à nager plus tôt (à hauteur de poitrine) ; sous-marin : boutons Plonger / Monter sur le téléphone
 - [x] Animations du Drive ajoutées : boiter avec une jambe cassée, coups à la tête (léger / fort), Treading Water (sur place dans l'eau), nouvelle nage, sortir de l'eau sur le ponton (Espace / « Saut »), coups de genou (4e coup de poing du combo)
+- [x] Lucia : 6e personnage (modèle sans squelette : squelette Mixamo ajouté et ajusté automatiquement, tools/characters/autorig.mjs)
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
 - [ ] Encore plus de modèles du Drive : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
-- [ ] Lucia (personnage) : le fichier du Drive fait 10,8 Mo (limite 10 Mo) ; le passer dans Mixamo (squelette) et l'envoyer en FBX plus petit
 - [ ] Plus d'animations du Drive : poses de corps (pack « dead bodies »), coups d'épée, vie quotidienne (motifect)
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
