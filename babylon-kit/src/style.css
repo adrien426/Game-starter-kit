@@ -156,7 +156,7 @@ body.in-charsel #hud, body.in-charsel #touch { display: none !important; }
   #gps-dist { font-size: 12px; bottom: -8px; }
   .bm-tip { font-size: 12px; }
   /* submarine: dive / come up */
-  body.in-sub #touch [data-key="ShiftLeft"], body.in-sub #touch [data-key="Space"] { display: block; }
+  body.in-sub.in-boat #touch [data-key="ShiftLeft"], body.in-sub.in-boat #touch [data-key="Space"] { display: block; }
   /* first-person aim: only with a gun */
   body.armed .aim-btn { display: block; position: absolute; right: 18px; bottom: 246px; pointer-events: auto; padding: 10px 14px;
     border-radius: 22px; border: 2px solid #ffffff50; background: #0007; color: #fff; font-weight: 700; font-size: 15px; }

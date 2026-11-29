@@ -165,6 +165,7 @@ export class Npc extends Actor {
       return this.anim.play(ahead > 0 ? 'Running' : 'JogBack');
     }
     if (hs < 0.4) return this.anim.play(this.state === 'fight' ? 'FightIdle' : 'Idle');
+    if (this.moveFactor < 1) return this.anim.play('ZombieStumbling', Math.max(0.6, Math.min(1.4, hs / 0.7))); // broken leg: limps
     if (hs < 2.6) return this.anim.play('Walk', Math.max(0.6, Math.min(1.5, hs / 1.4)));
     return this.anim.play('Running', Math.max(0.7, Math.min(1.3, hs / 4.6)));
   }
@@ -183,7 +184,10 @@ export class Npc extends Actor {
     if (kind !== 'bullet' && kind !== 'fall' && kind !== 'bleed') this.push(dir.scale(kind === 'car' ? 9 : 3.5).add(new Vector3(0, kind === 'car' ? 4 : 0, 0)));
     if (this.health <= 0) return this.die(kind);
     if (!this.downed && (kind !== 'bullet' || damage >= 20 || Math.random() < 0.5)) {
-      this.startAction(Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit', { speed: 1.5, dur: 0.5, lockMove: true });
+      // the reaction depends on where it hurts
+      const head = this.lastZone === 'head';
+      const clip = head ? (damage > 25 ? 'MediumHitToHead' : 'LightHitToHead') : Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit';
+      this.startAction(clip, { speed: 1.4, dur: 0.6, lockMove: true });
     }
     if (from && !(from instanceof Npc)) this.fight(from); // a stray NPC bullet does not start a feud
     if (this.role === 'civilian') this.flee(from ? from.feet : this.feet.subtract(dir));

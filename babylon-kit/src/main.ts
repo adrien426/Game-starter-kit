@@ -4,7 +4,7 @@ import '@babylonjs/loaders/glTF';
 import {
   Engine, Scene, Vector3, TransformNode, Color3, Color4, HavokPlugin, DirectionalLight, HemisphericLight, CubeTexture,
   CascadedShadowGenerator, ShadowGenerator, DefaultRenderingPipeline, ImageProcessingConfiguration,
-  MeshBuilder, MeshoptCompression, PhysicsEngineV2,
+  MeshBuilder, MeshoptCompression, PhysicsEngineV2, StandardMaterial,
 } from '@babylonjs/core';
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
@@ -308,7 +308,8 @@ async function main(): Promise<void> {
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
-      : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
+      : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`)
+      : player.nearEdge ? (touchUI ? 'Saut : sortir de l\'eau' : 'Espace : sortir de l\'eau') : world.hint;
     nearVehicle = !!near;
   });
 
@@ -319,6 +320,15 @@ async function main(): Promise<void> {
   const nitroBar = $('nitro-bar'), nitroBox = $('nitro'), stateBar = $('state-bar');
   const kmh = $('kmh'), speedBox = $('speed'), hintBox = $('hint'), stats = $('stats');
   let statT = 0, wasUnder = false;
+  const clearSky = scene.clearColor.clone();
+  // the surface seen from below: a bright, rippling sheet (the water plane is only drawn from above)
+  const waterUnder = MeshBuilder.CreateGround('waterUnder', { width: 900, height: 900 }, scene);
+  waterUnder.position.set(WATER.coastX + 440, WATER.level - 0.02, 0);
+  waterUnder.rotation.x = Math.PI; // faces down
+  const wu = new StandardMaterial('waterUnder', scene);
+  wu.diffuseColor = Color3.Black(); wu.specularColor = Color3.Black();
+  wu.emissiveColor = new Color3(0.35, 0.65, 0.75); wu.alpha = 0.85; wu.disableLighting = true;
+  waterUnder.material = wu; waterUnder.isPickable = false; waterUnder.setEnabled(false);
   scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.1, engine.getDeltaTime() / 1000);
     player.anim.update(dt);
@@ -330,6 +340,11 @@ async function main(): Promise<void> {
     } else if (driving) {
       const t = driving.position.add(new Vector3(0, driving.kind === 'heli' || driving.kind === 'plane' ? 2.5 : 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
+      // a diving submarine: the camera stays under the surface with it (else it films the waves from above)
+      if (driving instanceof Boat && driving.def.sub && driving.depth > 0.4) {
+        const cp = cam.cam.position, lim = WATER.level - 0.35;
+        if (cp.y > lim) { cp.y = lim; cam.cam.setTarget(driving.position.add(new Vector3(0, 0.6, 0))); }
+      }
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
     } else {
       cam.fp += ((player.fpAim ? 1 : 0) - cam.fp) * Math.min(1, dt * 10);
@@ -352,6 +367,9 @@ async function main(): Promise<void> {
       wasUnder = under;
       scene.fogDensity = under ? 0.045 : 0.0032;
       $('underwater').hidden = !under;
+      skybox.setEnabled(!under); // under the sea no sky: deep blue
+      scene.clearColor = under ? new Color4(0.02, 0.12, 0.17, 1) : clearSky;
+      waterUnder.setEnabled(under);
       scene.fogColor = under ? new Color3(0.04, 0.22, 0.3) : new Color3(0.72, 0.8, 0.9);
     }
     if (jumpBtn.textContent !== jl) jumpBtn.textContent = jl;

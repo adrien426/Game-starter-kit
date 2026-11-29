@@ -82,7 +82,8 @@ export class Animator {
   current = '';
   constructor(public groups: Record<string, AnimationGroup>, public fade = 0.18) {}
 
-  play(name: string, speed = 1, loop = true, restart = false): void {
+  /** from: start this many seconds into the clip (a part of a long Mixamo clip). */
+  play(name: string, speed = 1, loop = true, restart = false, from = 0): void {
     const g = this.groups[name];
     if (!g) return;
     g.speedRatio = speed;
@@ -90,7 +91,7 @@ export class Animator {
     this.current = name;
     if (restart || !this.weights.has(g)) {
       g.stop();
-      g.start(loop, speed);
+      g.start(loop, speed, from ? g.from + ((g.to - g.from) * from) / clipLength(g) : undefined);
       if (!this.weights.has(g)) g.weight = 0;
       this.weights.set(g, g.weight);
     }
@@ -120,6 +121,7 @@ export interface Action {
   lockMove?: boolean;
   hold?: boolean; // keep the last frame (death)
   low?: boolean; // kick: hits lower
+  from?: number; // start this many seconds into the clip
 }
 
 export type HitKind = 'melee' | 'bullet' | 'car' | 'fall' | 'bleed';
@@ -198,6 +200,8 @@ export class Actor {
   action: Action | null = null;
   hurtT = 0; // time since last damage
   swimming = false;
+  /** Sprinting in the water: swims faster. */
+  swimFast = false;
   jumpLock = 0; // after a jump, ignore the ground for a moment (else the take-off is cancelled)
   velocity = new Vector3();
   enabled = true; // false: not simulated (driving, dead and hidden...)
@@ -427,12 +431,13 @@ export class Actor {
     let out: Vector3;
     // deep water: swim at the surface (head out), slowly
     const depth = WATER.level - (cc.getPosition().y - PLAYER.height / 2);
-    this.swimming = depth > (this.swimming ? 0.95 : 1.1); // a little hysteresis: no flicker at the edge
+    this.swimming = depth > (this.swimming ? 0.8 : 0.95); // about chest deep: swim (a little hysteresis: no flicker)
     if (this.swimming) {
       this.grounded = false;
       this.airTime = 0;
       this.desired.copyFrom(wish);
-      if (this.desired.length() > 1.8) this.desired.normalize().scaleInPlace(1.8);
+      const swimMax = this.swimFast ? 3.4 : 1.8; // sprint: faster crawl
+      if (this.desired.length() > swimMax) this.desired.normalize().scaleInPlace(swimMax);
       out = cc.calculateMovement(dt, forward, UP, current, Vector3.ZeroReadOnly, this.desired, UP);
       // the body floats: deep down it comes back up fast (about 5 m/s), at the surface it settles
       out.y = Math.max(-1.5, Math.min(depth > 3 ? 5 : 1.5, (depth - 1.2) * 3));
@@ -487,9 +492,9 @@ export class Actor {
     const g = this.model.groups[name];
     if (!g) return null;
     const speed = o.speed ?? 1;
-    const a: Action = { name, t: 0, dur: o.dur ?? clipLength(g) / speed, speed, hitIndex: 0, ...o };
+    const a: Action = { name, t: 0, dur: o.dur ?? (clipLength(g) - (o.from ?? 0)) / speed, speed, hitIndex: 0, ...o };
     this.action = a;
-    this.anim.play(name, speed, false, true);
+    this.anim.play(name, speed, false, true, o.from ?? 0);
     return a;
   }
 
@@ -595,9 +600,11 @@ export class Actor {
    * model is moved to put the hips just under the surface (call after the animations).
    */
   floatOnWater(): void {
-    if (!this.swimming || !this.enabled) return;
-    const hips = this.bonePos('Hips').y;
-    this.model.body.position.y += WATER.level - 0.12 - hips;
+    if (!this.swimming || !this.enabled || this.action?.name === 'SwimmingToEdge') return; // climbing out: the clip lifts the body
+    // the head out of the water: treading water (upright) or swimming (lying), chin at the surface
+    const head = this.bonePos('Head').y;
+    const treading = this.anim.current === 'TreadingWater' || this.anim.current === 'Floating';
+    this.model.body.position.y += WATER.level + (treading ? 0.1 : 0.06) - head;
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */
