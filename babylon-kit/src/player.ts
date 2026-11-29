@@ -254,7 +254,7 @@ export class Player extends Actor {
   private chooseAnimation(amount: number): void {
     if (this.action) return;
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
-    if (this.swimming) return this.anim.play('Swimming', Math.max(0.6, Math.min(1.3, hs / 1.2)));
+    if (this.swimming) return hs < 0.5 ? this.anim.play('Floating') : this.anim.play('Swimming', Math.max(0.6, Math.min(1.3, hs / 1.2))); // still: treading water, head out
     if (this.airTime > 0.15) return this.anim.play('Falling');
     if (this.armed && this.aimW > 0.3) {
       if (hs < 0.4) return this.anim.play(!this.weapon.twoHands ? 'Idle' : this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle'); // pistol: arms in code
@@ -264,6 +264,7 @@ export class Player extends Actor {
       return this.anim.play(ahead > 0 ? 'Walk' : 'JogBack', clamp(hs / 1.8, 0.7, 1.4));
     }
     if (hs < 0.4) return this.anim.play(!this.armed && this.combatT < 4 ? 'FightIdle' : 'Idle');
+    if (this.moveFactor < 1) return this.anim.play('ZombieStumbling', clamp(hs / 0.7, 0.6, 1.4)); // broken leg: limps
     if (hs < 2.6) return this.anim.play('Walk', clamp(hs / 1.5, 0.6, 1.5));
     if (hs < 6) return this.anim.play('Running', clamp(hs / 4.6, 0.7, 1.3));
     void amount;

@@ -427,7 +427,7 @@ export class Actor {
     let out: Vector3;
     // deep water: swim at the surface (head out), slowly
     const depth = WATER.level - (cc.getPosition().y - PLAYER.height / 2);
-    this.swimming = depth > (this.swimming ? 0.95 : 1.1); // a little hysteresis: no flicker at the edge
+    this.swimming = depth > (this.swimming ? 0.8 : 0.95); // about chest deep: swim (a little hysteresis: no flicker)
     if (this.swimming) {
       this.grounded = false;
       this.airTime = 0;
@@ -596,8 +596,10 @@ export class Actor {
    */
   floatOnWater(): void {
     if (!this.swimming || !this.enabled) return;
-    const hips = this.bonePos('Hips').y;
-    this.model.body.position.y += WATER.level - 0.12 - hips;
+    // the head out of the water: treading water (upright) or swimming (lying), chin at the surface
+    const head = this.bonePos('Head').y;
+    const treading = this.anim.current === 'Floating';
+    this.model.body.position.y += WATER.level + (treading ? 0.1 : 0.06) - head;
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */
