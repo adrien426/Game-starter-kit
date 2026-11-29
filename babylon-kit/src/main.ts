@@ -11,7 +11,7 @@ import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
 import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
-import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
+import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons, rangeTargets, placeTarget, pads } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
 import { Player } from './player';
@@ -161,10 +161,23 @@ async function main(): Promise<void> {
 
   // bullets on vehicles: cars get holes, broken windows, flat tyres, a dead engine, fire;
   // helicopters and planes get holes and smoke, wrecked they fall
-  vehicleShots.onHit = (body, p, dir, damage) => {
+  let rangeScore = 0, rangeShots = 0;
+  const isPad = (label: string) => pads.some((pd) => pd.label === label);
+  vehicleShots.onHit = (body, p, dir, damage, shooter) => {
+    // shooting range: the target breaks, points by how close to the centre
+    const tg = rangeTargets.find((t) => t.up && t.mesh.physicsBody === body);
+    if (tg) {
+      const c = tg.mesh.position, d = Math.hypot(p.y - c.y, p.z - c.z);
+      const pts = Math.max(1, 10 - Math.floor(d / 0.045));
+      if (shooter === player) { rangeScore += pts; rangeShots++; map?.showToast(`🎯 ${pts} point${pts > 1 ? 's' : ''} · total ${rangeScore} (${rangeShots} cible${rangeShots > 1 ? 's' : ''})`); }
+      effects.burst(p, 'dust'); effects.burst(p, 'spark');
+      tg.up = false; tg.t = 1.3; tg.mesh.setEnabled(false);
+      return true;
+    }
+    void damage;
     const v = cars.find((c) => c.body === body);
     if (!v) return false;
-    const power = Math.max(0.5, Math.min(2.5, damage / 30));
+    const power = Math.max(0.5, Math.min(2.5, (damage as number) / 30));
     if (v instanceof Car) v.shot(p, dir, power);
     else if (v instanceof Heli || v instanceof Plane) v.damage.bullet(p, dir, power);
     else return false;
@@ -280,7 +293,18 @@ async function main(): Promise<void> {
       let bd = 0.7;
       for (const w of wallWeapons) { const d = Math.abs(w.x - pp.x); if (d < bd) { bd = d; wallPick = w; } }
     }
-    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : '';
+    // pads that take you somewhere (gun shop <-> shooting range)
+    const onPad = driving ? undefined : pads.find((pd) => Math.hypot(pd.at.x - pp.x, pd.at.z - pp.z) < 0.9);
+    shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : onPad ? onPad.label : '';
+    if (onPad && wasPressed('KeyF')) {
+      player.cc.setPosition(onPad.to.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
+      player.cc.setVelocity(Vector3.Zero());
+      player.yaw = onPad.yaw; cam.yaw = onPad.yaw;
+      clearPressed();
+      if (onPad.label === 'Stand de tir') { rangeScore = 0; rangeShots = 0; map?.showToast('Stand de tir : vise les cibles !'); }
+    }
+    // targets come back up
+    for (const t of rangeTargets) if (!t.up && (t.t -= dt) <= 0) placeTarget(t);
     if (atCounter && wasPressed('KeyF')) { clearPressed(); menus.openWheel(true); }
     if (wallPick && wasPressed('KeyF')) {
       const had = player.owned.has(wallPick.id);
@@ -326,6 +350,7 @@ async function main(): Promise<void> {
         : driving instanceof Boat && driving.def.sub ? `Profondeur : ${driving.depth.toFixed(0)} m · ${touchUI ? 'Plonger / Monter' : 'Maj : plonger · Espace : monter'} · ${out}`
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
+      : isPad(shopItem) ? (touchUI ? `Aller : ${shopItem}` : `F : ${shopItem}`)
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
       : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`)
       : player.nearEdge ? (touchUI ? 'Saut : sortir de l\'eau' : 'Espace : sortir de l\'eau') : world.hint;
@@ -398,7 +423,7 @@ async function main(): Promise<void> {
     if (sprintBtn.textContent !== sl) sprintBtn.textContent = sl;
     const fl = player.armed ? 'Tir' : 'Coup'; // bare hands: the button punches
     if (fireBtn.textContent !== fl) fireBtn.textContent = fl;
-    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : shopItem ? 'Prendre' : 'Monter';
+    const el = driving ? 'Sortir' : shopItem === 'Armurerie' ? 'Armes' : isPad(shopItem) ? 'Aller' : shopItem ? 'Prendre' : 'Monter';
     if (enterBtn.textContent !== el) enterBtn.textContent = el;
     document.body.classList.toggle('no-vehicle', !driving && !nearVehicle && !shopItem);
 

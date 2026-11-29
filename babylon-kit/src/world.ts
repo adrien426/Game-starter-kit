@@ -928,6 +928,70 @@ async function makeStadium(): Promise<void> {
 
 // ---------------------------------------------------------------- shops: car showroom, gun shop
 
+/** Shooting range targets: hit one and it breaks, a new one comes up a moment later. */
+export interface RangeTarget { mesh: Mesh; post: Mesh; lane: number; up: boolean; t: number }
+export const rangeTargets: RangeTarget[] = [];
+/** Pads that take you somewhere: stand on it, press F / the button. */
+export const pads: { at: Vector3; label: string; to: Vector3; yaw: number }[] = [];
+
+function targetTexture(): DynamicTexture {
+  const t = new DynamicTexture('targetTex', { width: 256, height: 256 }, scene, true);
+  const g = t.getContext() as CanvasRenderingContext2D;
+  g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, 256, 256);
+  for (let k = 10; k >= 1; k--) {
+    g.beginPath(); g.arc(128, 128, k * 12.6, 0, Math.PI * 2);
+    g.fillStyle = k <= 2 ? '#d32f2f' : k % 2 ? '#1b1b1b' : '#f4f1e8'; g.fill();
+  }
+  t.update();
+  return t;
+}
+
+/** Shooting range, next to the gun shop: 4 lanes, targets at 10 to 18 m that break and come back. */
+function makeRange(): void {
+  const [x0, z0, x1, z1] = [50, -30, 75.5, -14];
+  makeShop(x0, z0, x1, z1, 'maxZ', [72, 74.8], 4.2, '#4a4f55', '#6b6f74', 'STAND DE TIR', ['#101418', '#ff7043']);
+  MAP.icons.push({ x: 62, z: -22, label: '🎯', color: '#e64a19', name: 'Stand de tir' });
+  const wood = colorMat('rangeCounter', '#3e2f23', 0.6);
+  boxMinMax('rangeCounter', 70.2, 0, z0 + 1.2, 70.8, 1.05, z1 - 2.2, wood, {});
+  const sep = colorMat('rangeSep', '#2b2f33', 0.7);
+  for (const z of [-25.5, -22.5, -19.5]) boxMinMax('rangeSep', 66, 0, z - 0.05, 70.2, 2.2, z + 0.05, sep, {});
+  const back = colorMat('rangeBack', '#5d4037', 0.95); // sand bank behind the targets
+  boxMinMax('rangeBank', x0 + 0.3, 0, z0 + 0.3, x0 + 2.5, 2.5, z1 - 0.3, back, {});
+  const tex = targetTexture();
+  const tm = new StandardMaterial('targetMat', scene);
+  tm.diffuseTexture = tex; tm.specularColor = Color3.Black(); tm.emissiveColor = new Color3(0.25, 0.25, 0.25);
+  const postMat = colorMat('targetPost', '#6d4c41', 0.8);
+  for (let lane = 0; lane < 4; lane++) {
+    const post = MeshBuilder.CreateCylinder('targetPost', { height: 1.2, diameter: 0.07 }, scene);
+    post.material = postMat; post.isPickable = false;
+    const mesh = MeshBuilder.CreateBox('target', { width: 0.06, height: 0.9, depth: 0.9 }, scene); // faces +X (the shooters)
+    mesh.material = tm;
+    const t: RangeTarget = { mesh, post, lane, up: false, t: 0 };
+    rangeTargets.push(t);
+    placeTarget(t);
+  }
+  // pads: from the gun shop to the firing line and back
+  const padMat = colorMat('rangePad', '#ff7043', 0.5);
+  padMat.emissiveColor = new Color3(0.5, 0.2, 0.08);
+  for (const [x, z, label, tx, tz, yaw] of [[77.4, -21, 'Stand de tir', 72.6, -21, -Math.PI / 2], [73.6, -15.4, 'Retour armurerie', 78.6, -21, Math.PI / 2]] as const) {
+    const p = MeshBuilder.CreateGround('pad', { width: 1.3, height: 1.3 }, scene);
+    p.position.set(x, 0.08, z); p.material = padMat; p.isPickable = false;
+    pads.push({ at: p.position.clone(), label, to: new Vector3(tx, 0.2, tz), yaw });
+  }
+}
+
+/** A new target somewhere on its lane, 10 to 18 m from the firing line. */
+export function placeTarget(t: RangeTarget): void {
+  const x = 70 - 10 - Math.random() * 8, z = -27 + t.lane * 3 + (Math.random() - 0.5) * 0.8;
+  t.post.position.set(x, 0.6, z);
+  t.mesh.position.set(x, 1.55, z);
+  t.mesh.setEnabled(true);
+  t.post.setEnabled(true);
+  if (!t.mesh.physicsBody) new PhysicsAggregate(t.mesh, PhysicsShapeType.BOX, { mass: 0 }, scene);
+  else { t.mesh.physicsBody.disablePreStep = false; scene.onAfterPhysicsObservable.addOnce(() => { if (t.mesh.physicsBody) t.mesh.physicsBody.disablePreStep = true; }); }
+  t.up = true;
+}
+
 /** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
 export const gunShopCounter = new Vector3();
 /** Weapons hanging on the gun shop wall: walk up to one to take it. */
@@ -1016,6 +1080,7 @@ async function makeShops(): Promise<void> {
   pad.material = padMat;
   pad.isPickable = false;
   gunShopCounter.copyFrom(pad.position);
+  makeRange();
 }
 
 // ---------------------------------------------------------------- build
