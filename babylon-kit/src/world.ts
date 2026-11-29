@@ -6,7 +6,7 @@ import {
   PointLight, TransformNode, LoadAssetContainerAsync, ShadowGenerator, AbstractMesh, Material, StandardMaterial,
 } from '@babylonjs/core';
 import { WaterMaterial } from '@babylonjs/materials/water';
-import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA } from './config';
+import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA, AIRPORT } from './config';
 import { makeGun, placeGun } from './weapons';
 
 export interface World {
@@ -660,6 +660,34 @@ function makeSea(sky: AbstractMesh | null): WaterMaterial | StandardMaterial {
   return mat;
 }
 
+/** The airfield: a runway with its markings, a taxiway, a hangar, a control tower, a windsock. */
+function makeAirport(): void {
+  const { x0, x1, z, width: W } = AIRPORT;
+  const asphalt = colorMat('runway', '#3a3d42', 0.85);
+  asphalt.zOffset = -2;
+  boxMinMax('runway', x0, 0, z - W / 2, x1, 0.02, z + W / 2, asphalt, { physics: false, shadow: false });
+  MAP.roads.push([x0, z - W / 2, x1, z + W / 2]);
+  const white = colorMat('rwLine', '#f4f4f4', 0.6);
+  white.zOffset = -4;
+  for (let x = x0 + 30; x < x1 - 30; x += 18) boxMinMax('rwLine', x, 0.02, z - 0.4, x + 9, 0.03, z + 0.4, white, { physics: false, shadow: false });
+  for (const xe of [x0 + 4, x1 - 22]) for (let k = -5; k <= 5; k++) if (k) boxMinMax('rwBar', xe, 0.02, z + k * 2.4 - 0.6, xe + 18, 0.03, z + k * 2.4 + 0.6, white, { physics: false, shadow: false });
+  // apron, hangar, tower (south of the runway, toward the city), a road to the main avenue
+  const a0 = z - W / 2 - 45, a1 = z - W / 2;
+  boxMinMax('apron', x0 + 20, 0, a0, x0 + 110, 0.02, a1, asphalt, { physics: false, shadow: false });
+  MAP.roads.push([x0 + 20, a0, x0 + 110, a1], [x1 - 6, z - 3, -6, z + 3]);
+  boxMinMax('airRoad', x1 - 6, 0, z - 3, -6, 0.02, z + 3, asphalt, { physics: false, shadow: false });
+  makeShop(x0 + 22, a0 - 20, x0 + 58, a0, 'maxZ', [x0 + 24, x0 + 56], 8, '#8d969e', '#5f646b', 'HANGAR', ['#102030', '#ffd54f']);
+  const tw = colorMat('tower', '#d9dde1', 0.6), glass = colorMat('towerGlass', '#2a4a60', 0.1, 0.3);
+  boxMinMax('tower', x0 + 70, 0, a0 - 10, x0 + 76, 14, a0 - 4, tw, {});
+  boxMinMax('towerCab', x0 + 68.5, 14, a0 - 11.5, x0 + 77.5, 17.5, a0 - 2.5, glass, {});
+  boxMinMax('towerRoof', x0 + 68, 17.5, a0 - 12, x0 + 78, 18, a0 - 2, tw, {});
+  const pole = MeshBuilder.CreateCylinder('sockPole', { height: 6, diameter: 0.12 }, scene);
+  pole.position.set(x1 - 10, 3, z - W / 2 - 4); pole.material = colorMat('pole2', '#777', 0.5);
+  const sock = MeshBuilder.CreateCylinder('sock', { height: 2.4, diameterTop: 0.25, diameterBottom: 0.6, tessellation: 12 }, scene);
+  sock.rotation.z = Math.PI / 2; sock.position.set(x1 - 11.2, 5.7, z - W / 2 - 4); sock.material = colorMat('sockMat', '#ff6d00', 0.6);
+  MAP.icons.push({ x: (x0 + x1) / 2, z, label: '✈', color: '#546e7a', name: 'Aéroport' });
+}
+
 /** Height of the sea floor at x (see makeSea). */
 export function seabedAt(x: number): number {
   const X1 = WATER.coastX, drop = 4.6;
@@ -1002,6 +1030,7 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   await makeTrees();
   await makeStadium();
   await makeShops();
+  makeAirport();
 
   const tmp = new Vector3();
   const world: World = {

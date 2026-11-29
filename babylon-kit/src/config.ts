@@ -118,6 +118,11 @@ export const CARS: Record<string, CarType> = {
     // pedals: offsets from the crank axle (the "crank" node of the model turns with the rear wheel)
     ride: { saddle: [0, 1.04, -0.32], grips: [0.19, 0.94, 0.53], pedals: [[-0.105, 0.067, 0.171], [0.105, -0.058, -0.164]], lean: 0.6 },
   },
+  wolverine: {
+    name: 'Blindé lance-roquettes', model: 'models/vehicles/wolverine.glb',
+    size: [3.4, 2.6, 7.4], wheelRadius: 0.45, wheelX: 1.75, wheelZ: 2.2, wheelY: 0.45,
+    seat: [0.6, 1.0, 2.3], roof: 2.3, mass: 9000, engineForce: 52000, topSpeedKmh: 75, grip: 1.7,
+  },
   bmx: {
     name: 'BMX', model: 'models/vehicles/bmx.glb', bike: true,
     size: [0.6, 1.1, 1.75], wheelRadius: 0.33, wheelX: 0.1, wheelZ: 0.551, wheelY: 0.33,
@@ -259,6 +264,9 @@ export const CAR_SPAWNS: [string, number, number, number][] = [
   ['jawa', 25.2, -16.5, 0],
   ['bmx', 27.0, -16.5, 0],
   ['bmx', -8.4, 70, 0],
+  // the military corner of the airfield
+  ['wolverine', -200, 243, Math.PI / 2],
+  ['military', -186, 243, Math.PI / 2],
   ['sonic', -60, 3.4, Math.PI / 2],
   ['vespa', -8.4, -30, Math.PI],
   ['spy', 8.4, 60, 0],
@@ -296,6 +304,36 @@ export const WATER = {
   level: -0.4, // sea surface height
   coastX: 110, // land ends here, the beach goes down into the sea toward +X
 };
+
+export interface PlaneType {
+  name: string; model: string;
+  length: number; span: number; width: number;
+  body: [number, number]; // fuselage bottom / top (m)
+  wingY: number; wingZ: number; chord: number;
+  gear: [number, number, number][]; // wheel contact points (model space)
+  pitchFix?: number; // turns the model so it stands level on its wheels (rad)
+  seat: [number, number, number]; roof: number;
+  mass: number; thrust: number; takeoffKmh: number; topSpeedKmh: number;
+}
+/** Aeroplanes (from the Drive). */
+export const PLANES: Record<string, PlaneType> = {
+  saab: {
+    name: 'Avion Saab SK-60', model: 'models/vehicles/plane_saab.glb', length: 10.4, span: 9.28, width: 1.5,
+    body: [0.6, 2.1], wingY: 0.9, wingZ: -0.6, chord: 2.2, gear: [[0, 0, 4.3], [1.55, 0, -0.1], [-1.55, 0, -0.1]],
+    seat: [0.35, 0.75, 1.3], roof: 2.25, mass: 3500, thrust: 30000, takeoffKmh: 150, topSpeedKmh: 380,
+  },
+  cub: {
+    name: 'Petit avion', model: 'models/vehicles/plane_cub.glb', length: 8, span: 8.54, width: 1.3,
+    body: [0.6, 2.4], wingY: 2.6, wingZ: 0.6, chord: 1.6, gear: [[0.97, 0, 3.14], [-0.97, 0, 3.14], [0, 0, -1.28]],
+    seat: [0, 0.85, 1.4], roof: 2.6, mass: 800, thrust: 5600, takeoffKmh: 85, topSpeedKmh: 220,
+  },
+};
+/** The airfield, north-west of the city: runway along X. */
+export const AIRPORT = { x0: -280, x1: -40, z: 270, width: 30 };
+export const PLANE_SPAWNS: [string, number, number, number][] = [
+  ['saab', -262, 270, Math.PI / 2], // at the start of the runway, facing east
+  ['cub', -235, 245, Math.PI / 2], // on the apron
+];
 
 export const HELI = {
   name: 'Hélicoptère', model: 'models/vehicles/heli.glb',

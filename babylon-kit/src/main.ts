@@ -9,7 +9,7 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, wallWeapons } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
@@ -19,6 +19,7 @@ import { CURL } from './character';
 import { Car, Vehicle } from './vehicle';
 import { Heli } from './heli';
 import { Boat } from './boat';
+import { Plane } from './plane';
 import { FollowCam } from './camera';
 import { Npc } from './npc';
 import { initCombat, actors, effects, castShot, hitInfo, fireBullet, meleeHit } from './combat';
@@ -104,6 +105,7 @@ async function main(): Promise<void> {
   progress('Chargement des voitures…', 0.75);
   const cars: Vehicle[] = await Promise.all(CAR_SPAWNS.map(([t, x, z, h]) => Car.create(scene, shadows, t, x, z, h)));
   cars.push(await Heli.create(scene, shadows), ...await Promise.all(BOAT_SPAWNS.map(([t, x, z, h]) => Boat.create(scene, shadows, t, x, z, h))));
+  cars.push(...await Promise.all(PLANE_SPAWNS.map(([t, x, z, h]) => Plane.create(scene, shadows, t, x, z, h))));
   progress('Arrivée des passants…', 0.85);
   const npcs = await Promise.all(NPCS.map(([url, role, x, z]) => Npc.create(scene, shadows, url, role, x, z)));
   Npc.listen(npcs);
@@ -132,6 +134,15 @@ async function main(): Promise<void> {
   let hint = '';
   // crashes: the camera shakes, a real hit hurts the driver
   for (const c of cars) {
+    if (c instanceof Plane) {
+      c.onCrash = (speed) => {
+        if (c !== driving) return;
+        cam.shake = 1;
+        player.crashHurt(Math.min(150, (speed - 15) * 3)); // a plane crash: often fatal
+        map?.showToast('Crash ! (R : remettre l\'avion en état)');
+      };
+      continue;
+    }
     if (!(c instanceof Car)) continue;
     c.onCrash = (hard) => {
       if (c !== driving) return;
@@ -283,7 +294,8 @@ async function main(): Promise<void> {
     const near = !driving && nearestCar();
     const out = touchUI ? 'Sortir' : 'F : sortir';
     hint = driving
-      ? (driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+      ? (driving instanceof Plane ? `Moteur ${Math.round(driving.power * 100)} % · altitude ${driving.altitude.toFixed(0)} m · ${touchUI ? 'avancer = gaz, Monter / Desc. = le nez' : 'Z/W : gaz, S : frein, Espace / Maj : le nez, Q/D : virer'}` + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
+        : driving.kind === 'heli' ? (touchUI ? 'Monter ↑ · Desc. ↓' : 'Espace ↑ · Maj ↓') + (Math.abs(driving.speed) < 4 ? ' · ' + out : '')
         : driving instanceof Boat && driving.def.sub ? `Profondeur : ${driving.depth.toFixed(0)} m · ${touchUI ? 'Plonger / Monter' : 'Maj : plonger · Espace : monter'} · ${out}`
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
@@ -308,7 +320,7 @@ async function main(): Promise<void> {
     if (menus.charselOpen) {
       menus.renderCharsel(dt);
     } else if (driving) {
-      const t = driving.position.add(new Vector3(0, driving.kind === 'heli' ? 2.5 : 1.3, 0));
+      const t = driving.position.add(new Vector3(0, driving.kind === 'heli' || driving.kind === 'plane' ? 2.5 : 1.3, 0));
       cam.update(dt, t, { yaw: driving.yaw, speed: driving.speed, body: driving.body, dist: driving.camDistance });
       kmh.textContent = String(Math.round(Math.abs(driving.speed) * 3.6));
     } else {
@@ -323,8 +335,8 @@ async function main(): Promise<void> {
       document.body.classList.toggle('in-car', !!driving);
     }
     const sub = driving instanceof Boat && !!driving.def.sub;
-    const jl = !driving ? 'Saut' : driving.kind === 'heli' || sub ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
-    const sl = driving?.kind === 'heli' ? 'Desc.' : sub ? 'Plonger' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
+    const jl = !driving ? 'Saut' : driving.kind === 'heli' || driving.kind === 'plane' || sub ? 'Monter' : driving.kind === 'boat' ? '—' : 'Frein';
+    const sl = driving?.kind === 'heli' || driving?.kind === 'plane' ? 'Desc.' : sub ? 'Plonger' : driving instanceof Car && driving.def.noNitro ? '—' : driving ? 'Nitro' : 'Sprint';
     document.body.classList.toggle('in-sub', sub);
     // under the water: blue and murky
     const under = cam.cam.position.y < WATER.level - 0.05 && cam.cam.position.x > WATER.coastX;
@@ -352,7 +364,7 @@ async function main(): Promise<void> {
     }
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
     cam.scope += ((!driving && player.weapon.zoom && player.aimW > 0.6 ? 1 : 0) - cam.scope) * Math.min(1, dt * 6); // sniper scope
-    document.body.classList.toggle('in-heli', driving?.kind === 'heli');
+    document.body.classList.toggle('in-heli', driving?.kind === 'heli' || driving?.kind === 'plane');
     document.body.classList.toggle('in-boat', driving?.kind === 'boat');
     document.body.classList.toggle('no-nitro', driving instanceof Car && !!driving.def.noNitro); // bicycle, scooter: no use for that button
     if (hintBox.textContent !== hint) hintBox.textContent = hint;

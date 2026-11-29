@@ -19,13 +19,13 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] James n'est plus transparent ; vrais coups de katana / batte / couteau ; tirs sur le squelette (tête et cœur tuent, même de dos) ; visée à la première personne (V / « 🎯 Viser », petit carré)
 - [x] Corps humain réaliste : os (crâne, vertèbres, côtes, clavicules, bassin, fémur, tibia, humérus…), organes (cerveau, cœur, poumons, foie, rate, reins, intestins), artères (carotide, aorte, fémorale) ; os cassés (on boite, on tombe, on lâche son arme), hémorragies ; ce qui a été touché s'affiche
 - [x] Anatomie détaillée : 33 vertèbres (C1-C7, T1-T12, L1-L5, sacrum, coccyx), 24 côtes numérotées, sternum, omoplates, os du crâne et du visage (frontal, pariétal, temporal, occipital, nez, orbites, pommettes, mâchoire), nerfs (moelle, plexus brachial, radial, médian, cubital, sciatique, fémoral, fibulaire), articulations et ligaments (épaule, coude, poignet, hanche, genou, cheville), trachée, diaphragme, vésicule, estomac, pancréas, vessie, veines (jugulaires, veine cave) et artères (sous-clavières, iliaques, poplitée)
-- [x] Morts variées : selon l'endroit et le sens du tir (en arrière, en avant, à genoux puis à terre), chaque corps tombe différemment ; les blessés tiennent leur blessure, les blessés à terre bougent
+- [x] Morts variées : selon l'endroit et le sens du tir (en arrière, en avant, à genoux puis à terre) ; une fois par terre le corps ne bouge plus ; les blessés tiennent leur blessure
 - [x] Batte, katana, couteau bien tenus (poing fermé sur le manche, deux mains)
 - [x] BMX
 - [x] **Véhicules du Drive, étape 2** : yacht (bout du ponton), superyacht de 46 m ancré au large, sous-marin qui plonge jusqu'à 30 m (Maj / « Plonger », Espace / « Monter ») ; la mer devient profonde au large, avec rochers, coraux, algues et une épave avec un coffre 💰
 
 ## Ensuite
-- [ ] Véhicules du Drive, étape 3 : avion (piste, décollage), véhicule militaire Wolverine
+- [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
 - [ ] Encore plus de modèles du Drive : autres vélos .usdz (VTT…), autres katanas. Les fichiers de plus de 10 Mo (bateau Riva, BMW, Harley…) ne passent pas par mon accès au Drive : il faut les déposer dans le projet ou les découper
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
