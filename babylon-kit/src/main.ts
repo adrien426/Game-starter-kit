@@ -516,6 +516,7 @@ async function main(): Promise<void> {
     }
     cam.boost += ((car?.boosting ? 1 : 0) - cam.boost) * Math.min(1, dt * 4);
     cam.scope += ((!driving && player.weapon.zoom && player.aimW > 0.6 ? 1 : 0) - cam.scope) * Math.min(1, dt * 6); // sniper scope
+    player.hideGun = cam.scope > 0.5 || (cam.fp > 0.5 && cam.aimZoom > 1);
     document.body.classList.toggle('in-heli', driving?.kind === 'heli' || driving?.kind === 'plane');
     document.body.classList.toggle('in-boat', driving?.kind === 'boat');
     document.body.classList.toggle('no-nitro', driving instanceof Car && !!driving.def.noNitro); // bicycle, scooter: no use for that button

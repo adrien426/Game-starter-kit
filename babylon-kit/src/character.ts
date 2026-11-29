@@ -659,7 +659,7 @@ export class Actor {
   }
 
   /** Turns `bone` (in its parent's frame) so that `tip` moves toward `target`. */
-  private aimBone(bone: TransformNode, tip: TransformNode, target: Vector3, w: number): void {
+  protected aimBone(bone: TransformNode, tip: TransformNode, target: Vector3, w: number): void {
     const parent = bone.parent as TransformNode | null;
     if (!parent || !bone.rotationQuaternion) return;
     const tipPos = this.bonePos(tip.name); // refreshes the whole chain
