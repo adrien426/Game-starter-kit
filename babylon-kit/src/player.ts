@@ -171,7 +171,7 @@ export class Player extends Actor {
     if (!this.armed || this.swimming || !this.alive) this.fpAim = false;
     this.aiming = this.armed && !this.swimming && (this.fpAim || aimHeld || fireHeld || this.shotQueued > 0 || this.cooldown > -0.6);
     // guard: G / the "Garde" button, bare hands only
-    this.guarding = isDown('KeyG') && !this.armed && !this.weapon.melee && !this.swimming && !this.action;
+    this.guarding = isDown('KeyG') && !this.armed && !this.weapon.melee && !this.swimming && (!this.action || this.action.name === 'BodyBlock');
     // cover: T / the "Couvert" button, next to a car or a wall
     if (wasPressed('KeyT')) { if (this.cover) this.cover = null; else this.takeCover(camYaw); }
     if (this.cover && (this.swimming || !this.alive || this.airTime > 0.3)) this.cover = null;
@@ -396,8 +396,19 @@ export class Player extends Actor {
   hit(damage: number, dir: Vector3, kind: HitKind, _from: Actor | null, _point?: Vector3): void {
     if (!this.alive || this.driving) return;
     if (dir.lengthSquared() > 0.01) this.lastHitDir = dir.normalizeToNew();
-    // guard up and the blow comes from the front: the arms take it
-    if (kind === 'melee' && this.guarding && Vector3.Dot(dir, this.forward) < -0.2) { damage *= 0.08; sfx.punch(false); if (damage < 2) return; }
+    // guard up: the arms take most of a blow from the front, part of one from the side, nothing from behind
+    if (kind === 'melee' && this.guarding && this.alive) {
+      const facing = Vector3.Dot(dir, this.forward); // -1: the blow comes from straight ahead
+      if (facing < 0.35) {
+        damage *= facing < -0.2 ? 0.3 : 0.65;
+        this.health = Math.max(0, this.health - damage);
+        this.hurtT = 0;
+        this.events.onHurt?.();
+        sfx.punch(false);
+        this.push(dir.scale(COMBAT.meleeKnockback * 0.35)); // pushed back a little, still standing
+        if (this.health > 0) { this.startAction('BodyBlock', { speed: 1.7, dur: 0.45, lockMove: true }); return; }
+      }
+    }
     this.health = Math.max(0, this.health - damage);
     this.hurtT = 0;
     this.events.onHurt?.();
@@ -429,7 +440,7 @@ export class Player extends Actor {
   /** Every rendered frame: gun in the hand. */
   /** After the animations: pistol stance, then the gun follows the hand. */
   poseArms(): void {
-    if (this.guarding && this.alive && !this.driving) { // both fists in front of the face
+    if (this.guarding && this.alive && !this.driving && this.action?.name !== 'BodyBlock') { // both fists in front of the face (a parry plays the real "Body Block")
       const f = this.forward, right = new Vector3(f.z, 0, -f.x), head = this.bonePos('Head');
       const at = head.add(f.scale(0.22)).add(new Vector3(0, -0.04, 0));
       this.ik2('RightArm', 'RightForeArm', 'RightHand', at.add(right.scale(0.07)), new Vector3(0, -1, 0).add(right.scale(0.6)));
