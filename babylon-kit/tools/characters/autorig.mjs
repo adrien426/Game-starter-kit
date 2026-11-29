@@ -47,8 +47,9 @@ src.getRoot().listScenes()[0].traverse((n) => {
     const target = Math.floor(((opt.tris ?? 30000) * 3) * (idx.length / 3) / Math.max(1, src.getRoot().listMeshes().reduce((s, m) => s + m.listPrimitives().reduce((a, q) => a + (q.getIndices()?.getCount() ?? 0) / 3, 0), 0)));
     // simplify with the texture seams merged (else it cannot reduce), then give each corner
     // back the copy of its vertex whose texture coordinates fit the rest of the triangle
-    let [simp] = MeshoptSimplifier.simplify(shared, pos, 3, Math.max(300, target - (target % 3)), opt.err ?? 0.02, ['Prune']);
-    if (simp.length > target * 1.3) [simp] = MeshoptSimplifier.simplifySloppy(shared, pos, 3, null, Math.max(300, target - (target % 3)), 0.02);
+    let [simp] = opt.full ? [idx] : MeshoptSimplifier.simplify(shared, pos, 3, Math.max(300, target - (target % 3)), opt.err ?? 0.02, ['Prune']);
+    if (!opt.full && simp.length > target * 1.3) [simp] = MeshoptSimplifier.simplifySloppy(shared, pos, 3, null, Math.max(300, target - (target % 3)), 0.02);
+    if (opt.full) { parts.push({ mat: p.getMaterial(), pos, nrm, uv, idx }); continue; }
     const groups = new Map();
     for (let i = 0; i < cnt; i++) { const c = remap ? remap[i] : i; if (!groups.has(c)) groups.set(c, []); const g = groups.get(c); if (g.length < 6) g.push(i); }
     const fixed = new Uint32Array(simp.length);
@@ -173,7 +174,7 @@ for (const [pi, pt] of parts.entries()) {
   if (!mats.has(m)) {
     // the source has its colour as "emissive" (unlit): make it a normal coloured material
     const t = m?.getBaseColorTexture() ?? m?.getEmissiveTexture();
-    const nm = doc.createMaterial(m?.getName() ?? 'mat').setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.75).setMetallicFactor(0);
+    const nm = doc.createMaterial(m?.getName() ?? 'mat').setBaseColorFactor([1, 1, 1, 1]).setRoughnessFactor(0.75).setMetallicFactor(0).setDoubleSided(true); // some faces are turned inside out
     if (t) nm.setBaseColorTexture(doc.createTexture(t.getName()).setImage(t.getImage()).setMimeType(t.getMimeType()));
     mats.set(m, nm);
   }
