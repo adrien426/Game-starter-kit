@@ -6,6 +6,7 @@ import { Actor, Animator, HitKind, loadCharacter } from './character';
 import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
+import { MAP } from './world';
 
 export interface PlayerEvents { onHurt?: () => void; onHitTarget?: () => void }
 
@@ -24,6 +25,9 @@ export class Player extends Actor {
   queuedPunch = false;
   shotQueued = 0; // a tap on the trigger waits a little for the aim
   combo = 0;
+  /** Climbing out of the water: where the player ends up (on the pier). */
+  climbOut: Vector3 | null = null;
+  nearEdge = false;
   /** First-person aim (V / the "Viser" button): the camera goes to the eyes, a sight in the middle. */
   fpAim = false;
   /** Sword / bat / knife swing in progress: time since it started (-1: none). */
@@ -234,10 +238,50 @@ export class Player extends Actor {
     if (dmg) meleeHit(this, dmg, !!this.action?.low);
     if (!this.action && this.queuedPunch) { this.queuedPunch = false; this.punch(camYaw); }
 
+    // ---- in the water next to the pier: Space climbs out onto it (Mixamo "Swimming To Edge")
+    if (this.climbOut && !this.action) { // the climb is over: standing on the pier
+      this.cc.setPosition(this.climbOut.add(new Vector3(0, PLAYER.height / 2 + 0.05, 0)));
+      this.cc.setVelocity(Vector3.Zero());
+      this.velocity.setAll(0);
+      this.climbOut = null;
+      this.swimming = false;
+    }
+    const edge = this.swimming && !this.action ? this.pierEdge() : null;
+    this.nearEdge = !!edge;
+    if (edge && wasPressed('Space')) {
+      const p = this.position;
+      this.yaw = Math.atan2(edge.x - p.x, edge.z - p.z);
+      this.climbOut = edge;
+      this.startAction('SwimmingToEdge', { speed: 1.5, lockMove: true });
+    }
+
     // ---- jump and move
     const jump = wasPressed('Space') && this.grounded && !this.action ? Math.sqrt(2 * -PHYSICS.gravity * PLAYER.jumpHeight) : 0;
     this.move(dt, this.wish.scale(speed), jump);
     this.chooseAnimation(amount);
+  }
+
+  /** After the animations: while climbing out, the body never goes higher than standing on the pier. */
+  floatOnWater(): void {
+    super.floatOnWater();
+    if (this.action?.name !== 'SwimmingToEdge' || !this.climbOut) return;
+    const hips = this.bonePos('Hips').y, top = this.climbOut.y + 1.0;
+    if (hips > top) this.model.body.position.y -= hips - top;
+  }
+
+  /** A point on the pier just above the player when swimming right next to it (else null). */
+  private pierEdge(): Vector3 | null {
+    const p = this.position;
+    for (const [x0, z0, x1, z1] of MAP.wood) {
+      const cx = Math.max(x0, Math.min(x1, p.x)), cz = Math.max(z0, Math.min(z1, p.z));
+      const d = Math.hypot(p.x - cx, p.z - cz);
+      if (d > 0 && d < 1.3) {
+        // 0.7 m inside the edge, on the boards
+        const ix = Math.max(x0 + 0.7, Math.min(x1 - 0.7, cx)), iz = Math.max(z0 + 0.7, Math.min(z1 - 0.7, cz));
+        return new Vector3(ix, 0.36, iz);
+      }
+    }
+    return null;
   }
 
   private punch(camYaw: number): void {
@@ -246,15 +290,17 @@ export class Player extends Actor {
     if (this.combatT > 0.9) this.combo = 0;
     if (this.combo === 0) this.startAction('LeadJab', { speed: 1.7, hits: [0.28], damage: d, dur: 0.55 });
     else if (this.combo === 1) this.startAction('JabCross', { speed: 1.7, hits: [0.45], damage: d * 1.2, dur: 0.75 });
-    else this.startAction('FistFightA', { speed: 1.8, hits: [0.35, 0.7, 1.1], damage: d * 1.3, dur: 1.4, lockMove: true });
-    this.combo = (this.combo + 1) % 3;
+    else if (this.combo === 2) this.startAction('FistFightA', { speed: 1.8, hits: [0.35, 0.7, 1.1], damage: d * 1.3, dur: 1.4, lockMove: true });
+    // close in: three knees (the middle of the Mixamo "Knee Jab" clip)
+    else this.startAction('KneeJab', { speed: 1.5, from: 2.16, dur: 1.6, hits: [0.32, 0.8, 1.29], damage: d * 1.2, lockMove: true, low: true });
+    this.combo = (this.combo + 1) % (this.model.groups.KneeJab ? 4 : 3);
     this.combatT = 0;
   }
 
   private chooseAnimation(amount: number): void {
     if (this.action) return;
     const v = this.velocity, hs = Math.hypot(v.x, v.z);
-    if (this.swimming) return hs < 0.5 ? this.anim.play('Floating') : this.anim.play('Swimming', Math.max(0.6, Math.min(1.3, hs / 1.2))); // still: treading water, head out
+    if (this.swimming) return hs < 0.5 ? this.anim.play('TreadingWater') : this.anim.play('Swimming2', Math.max(0.6, Math.min(1.3, hs / 1.2))); // still: treading water, head out
     if (this.airTime > 0.15) return this.anim.play('Falling');
     if (this.armed && this.aimW > 0.3) {
       if (hs < 0.4) return this.anim.play(!this.weapon.twoHands ? 'Idle' : this.cooldown > -0.1 ? 'FiringRifle' : 'RifleAimingIdle'); // pistol: arms in code

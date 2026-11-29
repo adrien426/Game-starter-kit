@@ -26,7 +26,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Hélicoptère : l'hélice tourne ; hélicoptère et avions s'abîment comme les voitures (bosses, fumée grise puis noire ; très abîmé, l'hélicoptère ne vole plus) ; R répare
 - [x] Dans l'eau profonde on remonte vite à la surface ; mains fermées sur le manche, gestes du katana / de la batte devant le corps
 - [x] Nage : sur place on fait du sur-place la tête hors de l'eau (animation Floating du Drive), on nage en avançant ; on se met à nager plus tôt (à hauteur de poitrine) ; sous-marin : boutons Plonger / Monter sur le téléphone
-- [x] Animations du Drive ajoutées : boiter avec une jambe cassée, coups à la tête (léger / fort)
+- [x] Animations du Drive ajoutées : boiter avec une jambe cassée, coups à la tête (léger / fort), Treading Water (sur place dans l'eau), nouvelle nage, sortir de l'eau sur le ponton (Espace / « Saut »), coups de genou (4e coup de poing du combo)
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine

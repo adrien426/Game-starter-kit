@@ -308,7 +308,8 @@ async function main(): Promise<void> {
         : Math.abs(driving.speed) < 4 || driving.kind === 'boat' ? out : '')
       : shopItem === 'Armurerie' ? (touchUI ? 'Armurerie : choisir une arme' : 'F : choisir une arme')
       : shopItem ? (touchUI ? `Prendre : ${shopItem}` : `F : prendre (${shopItem})`)
-      : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`) : world.hint;
+      : near ? (touchUI ? `Monter : ${near.name}` : `F : monter (${near.name})`)
+      : player.nearEdge ? (touchUI ? 'Saut : sortir de l\'eau' : 'Espace : sortir de l\'eau') : world.hint;
     nearVehicle = !!near;
   });
 
