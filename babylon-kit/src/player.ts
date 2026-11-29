@@ -3,9 +3,9 @@
 import { applyOutfit, loadOutfit } from './outfit';
 import { Armour, loadArmour, saveArmour, showArmour } from './armour';
 import type { WoundKind } from './anatomy';
-import { Scene, Vector3, ShadowGenerator, TransformNode } from '@babylonjs/core';
+import { Scene, Vector3, ShadowGenerator, TransformNode, Quaternion } from '@babylonjs/core';
 import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS, SETTINGS } from './config';
-import { Actor, Animator, HitKind, loadCharacter } from './character';
+import { Actor, Animator, HitKind, loadCharacter, CURL } from './character';
 import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
 import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
@@ -41,6 +41,8 @@ export class Player extends Actor {
   nearEdge = false;
   /** First-person aim (V / the "Viser" button): the camera goes to the eyes, a sight in the middle. */
   fpAim = false;
+  /** Looking through a scope / zoomed in: the gun is not drawn (it would fill the view). */
+  hideGun = false;
   /** Sword / bat / knife swing in progress: time since it started (-1: none). */
   swingT = -1;
   private swingDur = 0.45;
@@ -532,9 +534,68 @@ export class Player extends Actor {
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving || !this.alive) return;
     if (g.def.melee) return this.meleeArms(g);
+    if (this.fpAim && this.aimW > 0.5) return this.viewArms(g);
     if (!g.def.twoHands) this.pistolArms(this.aimPoint, this.aimW);
     const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);
     placeGun(g, pose.grip, pose.dir);
+  }
+
+  /**
+   * First-person aim: the gun sits in front of the eyes like in a shooting game (low on the
+   * right, pointing at the sight), then the hands come and hold it: right hand on the grip,
+   * left hand under it (pistol) or on the handguard (two-handed guns).
+   */
+  private viewArms(g: Gun): void {
+    const f = this.forward, worldUp = new Vector3(0, 1, 0);
+    const eye = this.bonePos('Head').add(new Vector3(0, 0.09, 0)).add(f.scale(0.16)); // same eye as the camera (main.ts)
+    const look = this.aimPoint.subtract(eye).normalize();
+    const right = Vector3.Cross(worldUp, look).normalize(), up = Vector3.Cross(look, right).normalize();
+    const two = g.def.twoHands;
+    const grip = eye.add(look.scale(two ? 0.22 : 0.31)).add(right.scale(two ? 0.1 : 0.06)).subtract(up.scale(two ? 0.115 : 0.1));
+    const dir = this.aimPoint.subtract(grip).normalize();
+    placeGun(g, grip, dir);
+    // the hand: aim the wrist, see where the palm lands, correct (3 times)
+    const hold = (side: 'Left' | 'Right', at: Vector3, axis: Vector3, palmTo: Vector3, hint: Vector3) => {
+      let target = at.clone();
+      // reaching forward, the shoulder comes forward too (like a real arm)
+      const sh = this.model.nodes.get(side + 'Shoulder'), arm = this.model.nodes.get(side + 'Arm');
+      if (sh && arm) this.aimBone(sh, arm, at, 0.3);
+      for (let k = 0; k < 3; k++) {
+        this.ik2(side + 'Arm', side + 'ForeArm', side + 'Hand', target, hint);
+        this.gripHand(side, axis);
+        const palm = this.twistPalm(side, axis, palmTo);
+        target = target.add(at.subtract(palm));
+      }
+      this.curlHand(side);
+    };
+    const handle = up.add(dir.scale(0.35)).normalize(); // a pistol grip: bottom -> top leans forward
+    // right palm against the left side of the grip; left hand: cupped under the right one (pistol)
+    // or palm up under the handguard (two-handed guns)
+    hold('Right', grip.subtract(up.scale(0.03)), handle, right.scale(-1), up.scale(-1).add(right.scale(0.6)));
+    if (two) hold('Left', grip.add(dir.scale(Math.min(0.2, g.def.length * 0.3))).subtract(up.scale(0.035)), dir, up, up.scale(-1).subtract(right.scale(0.6)));
+    else hold('Left', grip.subtract(up.scale(0.075)).subtract(right.scale(0.015)), right.scale(-1).add(dir.scale(0.6)).normalize(), up.add(right.scale(0.4)).normalize(), up.scale(-1).subtract(right.scale(0.8)));
+  }
+
+  /** Turns the hand around `axis` (the handle) so the palm faces `palmTo`; returns the palm point. */
+  private twistPalm(side: 'Left' | 'Right', axis: Vector3, palmTo: Vector3): Vector3 {
+    const palmNormal = () => {
+      const h = this.bonePos(side + 'Hand'), m = this.bonePos(side + 'HandMiddle1');
+      const across = this.bonePos(side + 'HandIndex1').subtract(this.bonePos(side + 'HandPinky1'));
+      return { n: Vector3.Cross(m.subtract(h), across).normalize().scale(side === 'Right' ? CURL.palm : -CURL.palm), h, m };
+    };
+    const hand = this.model.nodes.get(side + 'Hand'), parent = hand?.parent as TransformNode | null;
+    const a = axis.normalizeToNew();
+    const flat = (v: Vector3) => v.subtract(a.scale(Vector3.Dot(v, a))).normalize();
+    if (hand?.rotationQuaternion && parent) {
+      // both directions taken into the parent's frame (some bone frames are mirrored: no angles, vectors only)
+      const inv = parent.getWorldMatrix().clone().invert();
+      const d1 = Vector3.TransformNormal(flat(palmNormal().n), inv).normalize(), d2 = Vector3.TransformNormal(flat(palmTo), inv).normalize();
+      const q = new Quaternion();
+      Quaternion.FromUnitVectorsToRef(d1, d2, q);
+      hand.rotationQuaternion = q.multiply(hand.rotationQuaternion);
+    }
+    const { n, h, m } = palmNormal();
+    return Vector3.Lerp(h, m, 0.75).add(n.scale(0.03));
   }
 
   /**
@@ -603,7 +664,7 @@ export class Player extends Actor {
 
   render(dt = 0): void {
     this.updateWounds(dt);
-    this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive));
+    this.guns.forEach((g, i) => g?.holder.setEnabled(i === this.weaponIndex && !this.driving && this.alive && !this.hideGun));
     const g = this.guns[this.weaponIndex];
     if (!g || this.driving || g.def.melee) return; // swords: placed in poseArms
     const pose = this.gunPose(g.def.twoHands, this.aimPoint, this.aimW);

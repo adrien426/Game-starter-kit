@@ -86,6 +86,7 @@ export class FollowCam {
       this.cam.position.addInPlace(new Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s));
       this.shake = Math.max(0, this.shake - dt * 1.8);
     }
+    this.cam.minZ = this.fp > 0.5 ? 0.02 : 0.08; // first person: the gun and the hands are very close
     if (eye && this.fp > 0.001) {
       // first person: from the eyes, looking where the sight is
       this.cam.position = Vector3.Lerp(this.cam.position, eye, this.fp);

@@ -13,6 +13,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Dégâts selon la zone (tête), sortir d'un véhicule en marche, chocs qui blessent
 - [x] **Showroom auto** (à l'est de la maison) : un exemplaire de chaque véhicule, on monte dans celui qu'on veut
 - [x] **Magasin de vêtements** (au nord de la maison) : couleurs du haut / pantalon / chaussures (Adam), casquette, chapeau, lunettes (tous), gardé par personnage
+- [x] **Arme visible en visée 1re personne** : l'arme devant les yeux, les deux mains dessus ; cachée dans la lunette / en zoom
 - [x] **Passants au caractère différent** : la plupart s'enfuient, certains rendent les coups, quelques-uns sortent un pistolet caché ; face à une arme, les moins courageux fuient
 - [x] **Gilet pare-balles et casque** (armurerie, tapis bleus) : arrêtent les balles sur le torse / le crâne (pas le visage ni le cou), s'usent, perdus à la mort
 - [x] **Armurerie** (route de la mer) : 8 armes exposées (Glock, AUG, M16, Minigun, Railgun, Katana…), on les prend sur le tapis jaune
