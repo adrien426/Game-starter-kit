@@ -33,6 +33,7 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Zoom en visant (première personne) : x2, x4, x8 (bouton « 🔍 », molette, touche E), la visée devient plus précise
 - [x] Tir en visant (première personne) : la balle part de l'œil, exactement où est le petit carré, presque sans dispersion ; une balle dans le crâne tue (sauf mâchoire / pommette)
 - [x] Stand de tir à côté de l'armurerie (carré orange dans l'armurerie) : 4 allées, cibles de 10 à 18 m qui cassent et reviennent, points selon le centre
+- [x] Piscine 🏊 au nord-ouest : grand bassin, escalier, on saute dedans, Sprint pour nager vite, Espace contre le bord pour sortir
 
 ## Ensuite
 - [x] **Véhicules du Drive, étape 3** : aéroport au nord-ouest (piste, hangar, tour, manche à air), avion Saab SK-60 et petit avion biplan qui volent vraiment (gaz, décollage, virages, atterrissage, crash), blindé lance-roquettes Wolverine
@@ -41,7 +42,6 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [ ] Plus d'animations du Drive : poses de corps (pack « dead bodies »), coups d'épée, vie quotidienne (motifect)
 - [ ] Vêtements : couleurs du haut, du pantalon, des chaussures (boutique), puis vraies pièces (casquette, veste…)
 - [ ] Sauvegarde de la partie (personnage, tenue, armes, argent, position)
-- [ ] Piscine pour nager
 - [ ] Ville vivante : circulation, piétons, voler une voiture, police et étoiles de recherche
 - [ ] Sons (moteurs, pneus, ville), jour / nuit, pluie
 - [ ] Carte plus grande, avec des quartiers et des véhicules différents selon les endroits

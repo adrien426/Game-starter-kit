@@ -8,6 +8,7 @@ import {
 } from '@babylonjs/core';
 import { effects } from './combat';
 import { woundFromHit, Wound, WoundKind, Limb } from './anatomy';
+import { waterLevelAt } from './water';
 import { GLTFLoaderAnimationStartMode } from '@babylonjs/loaders/glTF';
 import { ANIMATIONS_URL, PHYSICS, PLAYER, CHAR_GROUP, WATER, FALL } from './config';
 
@@ -430,7 +431,8 @@ export class Actor {
     const forward = this.forward;
     let out: Vector3;
     // deep water: swim at the surface (head out), slowly
-    const depth = WATER.level - (cc.getPosition().y - PLAYER.height / 2);
+    const cp = cc.getPosition();
+    const depth = waterLevelAt(cp.x, cp.z) - (cp.y - PLAYER.height / 2); // the sea or a pool
     this.swimming = depth > (this.swimming ? 0.8 : 0.95); // about chest deep: swim (a little hysteresis: no flicker)
     if (this.swimming) {
       this.grounded = false;
@@ -604,7 +606,8 @@ export class Actor {
     // the head out of the water: treading water (upright) or swimming (lying), chin at the surface
     const head = this.bonePos('Head').y;
     const treading = this.anim.current === 'TreadingWater' || this.anim.current === 'Floating';
-    this.model.body.position.y += WATER.level + (treading ? 0.1 : 0.06) - head;
+    const lp = this.model.body.position;
+    this.model.body.position.y += waterLevelAt(lp.x, lp.z) + (treading ? 0.1 : 0.06) - head;
   }
 
   /** Bends the upper body to aim up / down (call after the animations). */

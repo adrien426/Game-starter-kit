@@ -8,6 +8,7 @@ import {
 import { WaterMaterial } from '@babylonjs/materials/water';
 import { WATER, QUALITY, FOOTBALL, WEAPONS, SEA, AIRPORT } from './config';
 import { makeGun, placeGun } from './weapons';
+import { POOLS } from './water';
 
 export interface World {
   update(dt: number, playerPos: Vector3): void;
@@ -688,6 +689,59 @@ function makeAirport(): void {
   MAP.icons.push({ x: (x0 + x1) / 2, z, label: '✈', color: '#546e7a', name: 'Aéroport' });
 }
 
+/**
+ * Swimming pool, north-west of the centre: a hall with a 22 x 13 m pool. The decks around it are
+ * raised (1.6 m) so the pool sits on the ground: stairs at the entrance, the water 1.45 m deep.
+ * Swim, sprint to go faster, Space against the side to climb out.
+ */
+function makePool(): void {
+  const [x0, z0, x1, z1] = [-98, 14, -64, 38];
+  const H = 6, deck = 1.6, level = 1.45;
+  const [px0, pz0, px1, pz1] = [-92, 20, -70, 33]; // the pool
+  const wallMat = colorMat('poolWall', '#e8eef2', 0.7);
+  const tile = colorMat('poolTile', '#dfe9ee', 0.35);
+  const blue = colorMat('poolBlue', '#3aa6d0', 0.25);
+  // walls (door toward the road), roof, light
+  wall('x', z1, x0, x1, 0, H, [], wallMat);
+  wall('z', x0, z0, z1, 0, H, [], wallMat);
+  wall('z', x1, z0, z1, 0, H, [], wallMat);
+  wall('x', z0, x0, x1, 0, H, [{ a: -84.5, b: -78.5, bottom: 0, top: 3.4 }], wallMat);
+  boxMinMax('poolRoof', x0 - 0.3, H, z0 - 0.3, x1 + 0.3, H + 0.3, z1 + 0.3, colorMat('roof', '#5b5f66', 0.8));
+  boxMinMax('poolLobby', x0, 0, z0, x1, 0.04, pz0 - 2, tile, { shadow: false });
+  // the decks around the pool (raised) and the pool floor
+  boxMinMax('poolDeck', x0, 0, pz0 - 2, x1, deck, pz0, tile, { tile: 1 });
+  boxMinMax('poolDeck', x0, 0, pz1, x1, deck, z1, tile, { tile: 1 });
+  boxMinMax('poolDeck', x0, 0, pz0, px0, deck, pz1, tile, { tile: 1 });
+  boxMinMax('poolDeck', px1, 0, pz0, x1, deck, pz1, tile, { tile: 1 });
+  boxMinMax('poolFloor', px0, 0, pz0, px1, 0.03, pz1, blue, { shadow: false });
+  // blue lines on the floor (lanes)
+  const line = colorMat('poolLine', '#1d5f80', 0.4);
+  for (let z = pz0 + 2.6; z < pz1 - 1; z += 2.6) boxMinMax('poolLine', px0 + 1.5, 0.03, z - 0.12, px1 - 1.5, 0.04, z + 0.12, line, { physics: false, shadow: false });
+  // stairs from the lobby up to the deck (the feet walk on an invisible ramp)
+  const run = 3.2, sx0 = -84, sx1 = -79;
+  for (let k = 0; k < 8; k++) boxMinMax('poolStep', sx0, 0, pz0 - 2 - run + (k * run) / 8, sx1, (deck * (k + 1)) / 8, pz0 - 2, tile, { physics: false });
+  const ra = Math.atan2(deck, run);
+  box('poolRamp', new Vector3(sx1 - sx0, 0.1, Math.hypot(run, deck)), new Vector3((sx0 + sx1) / 2, deck / 2 - 0.05, pz0 - 2 - run / 2), tile, { rotX: -ra, shadow: false }).isVisible = false;
+  // the water
+  const water = MeshBuilder.CreateGround('poolWater', { width: px1 - px0, height: pz1 - pz0 }, scene);
+  water.position.set((px0 + px1) / 2, level, (pz0 + pz1) / 2);
+  const wm = new StandardMaterial('poolWaterMat', scene);
+  wm.diffuseColor = new Color3(0.2, 0.65, 0.85); wm.specularColor = new Color3(0.6, 0.6, 0.6); wm.alpha = 0.55;
+  wm.backFaceCulling = false;
+  water.material = wm; water.isPickable = false;
+  const light = new PointLight('poolLight', new Vector3((x0 + x1) / 2, H - 0.8, (z0 + z1) / 2), scene);
+  light.intensity = 40; light.range = 40;
+  POOLS.push({ x0: px0, z0: pz0, x1: px1, z1: pz1, level, deck });
+  MAP.buildings.push([x0, z0, x1, z1]);
+  MAP.icons.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, label: '🏊', color: '#0288d1', name: 'Piscine' });
+  // a sign over the door
+  const sgn = MeshBuilder.CreatePlane('poolSign', { width: 8, height: 1.4 }, scene);
+  sgn.position.set(-81.5, H - 0.9, z0 - 0.2);
+  const sm = new StandardMaterial('poolSignMat', scene);
+  sm.emissiveTexture = signTexture('PISCINE', '#01579b', '#e1f5fe'); sm.diffuseColor = Color3.Black(); sm.disableLighting = true;
+  sgn.material = sm; sgn.isPickable = false;
+}
+
 /** Height of the sea floor at x (see makeSea). */
 export function seabedAt(x: number): number {
   const X1 = WATER.coastX, drop = 4.6;
@@ -1096,6 +1150,7 @@ export async function createWorld(s: Scene, sg: ShadowGenerator | null, sky: Abs
   await makeStadium();
   await makeShops();
   makeAirport();
+  makePool();
 
   const tmp = new Vector3();
   const world: World = {
