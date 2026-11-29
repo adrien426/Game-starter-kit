@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>Babylon Kit</title>
-  <script type="module" crossorigin src="./assets/index-DFQgCcUE.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CJ31fBmd.css">
+  <script type="module" crossorigin src="./assets/index-CPPr_5j7.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DNMORXB1.css">
 </head>
 <body>
   <canvas id="game"></canvas>
@@ -30,7 +30,7 @@
     <div id="sight" hidden><i></i></div>
     <div id="zoom-label" hidden></div>
     <div id="hurt"></div>
-    <div id="status"><div class="health"><div id="health-bar"></div></div><div id="weapon"></div><div id="injuries"></div></div>
+    <div id="status"><div class="health"><div id="health-bar"></div></div><div id="armour" hidden><span title="Gilet">🦺</span><div class="health armour"><div id="armour-bar"></div></div><span title="Casque">⛑️</span><div class="health armour"><div id="helmet-bar"></div></div></div><div id="weapon"></div><div id="injuries"></div></div>
     <div id="hitinfo" hidden></div>
     <div id="stars" hidden></div>
     <button id="btn-help" aria-label="Aide">?</button>
@@ -120,6 +120,7 @@
       <dt>Avion (aéroport ✈ au nord-ouest)</dt><dd>Z/W ou avancer : plus de gaz ; S : moins de gaz puis frein. Vers 150 km/h, Espace / « Monter » lève le nez et il décolle ; Maj / « Desc. » baisse le nez ; Q/D : virer. Lâche tout : il revient à plat. R : le remettre en état après un crash</dd>
       <dt>G / « 🛡️ Garde »</dt><dd>À mains nues : garder appuyé lève les poings devant le visage, les coups de face sont parés : tu prends environ 3 fois moins, un peu moins sur le côté, rien de paré dans le dos</dd>
       <dt>T / « 🧱 Couvert »</dt><dd>Près d'une voiture ou d'un mur : tu t'accroupis derrière, les balles le touchent au lieu de toi. Vise pour te relever et tirer, recule pour sortir</dd>
+      <dt>🦺 Gilet et casque</dt><dd>À l'armurerie, sur les tapis bleus. Le gilet arrête les balles de pistolet sur le torse, le casque sur le crâne (pas sur le visage). On a quand même mal, ils s'usent, et on les perd quand on meurt. Les fusils passent à travers un gilet abîmé</dd>
       <dt>👕 Vêtements</dt><dd>Magasin au nord de la maison : monte sur le tapis rose. Couleur du haut, du pantalon, des chaussures, casquette, chapeau, lunettes. Chaque personnage garde ses habits</dd>
       <dt>Salle de boxe 🥊</dt><dd>À l'ouest de la piscine : mets-toi sur le carré rouge devant le ring, « Aller » : combat aux poings contre le ninja. Mets-le KO !</dd>
       <dt>Police ⭐</dt><dd>Frapper ou tirer sur quelqu'un donne des étoiles. 1 étoile : la police vient t'arrêter (reste près d'eux = commissariat). 2 étoiles : elle tire. Éloigne-toi de la police assez longtemps pour perdre les étoiles</dd>
