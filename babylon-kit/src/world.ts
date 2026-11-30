@@ -1124,7 +1124,7 @@ export function placeTarget(t: RangeTarget): void {
 }
 
 /** Gun shop: the vest and the helmet, take them on the blue mats. */
-export const armourStands: { kind: 'vest' | 'helmet'; name: string; at: Vector3 }[] = [];
+export const armourStands: { kind: 'vest' | 'helmet' | 'suppressor'; name: string; at: Vector3 }[] = [];
 /** Gun shop: standing on this pad (by the counter) opens the weapon choice. */
 export const gunShopCounter = new Vector3();
 /** Weapons hanging on the gun shop wall: walk up to one to take it. */
@@ -1257,13 +1257,19 @@ async function makeShops(): Promise<void> {
   const olive = colorMat('armourOlive', '#3b4031', 0.75), stand = colorMat('armourStand', '#222', 0.5);
   const armMat = colorMat('armourMat', '#1e88e5', 0.5);
   armMat.emissiveColor = new Color3(0.05, 0.2, 0.45);
-  for (const [kind, name, z] of [['vest', 'Gilet pare-balles', -22], ['helmet', 'Casque', -18.5]] as const) {
+  for (const [kind, name, z] of [['vest', 'Gilet pare-balles', -22], ['helmet', 'Casque', -18.5], ['suppressor', 'Silencieux', -15.6]] as const) {
     boxMinMax('armourPedestal', 94.9, 0, z - 0.35, 95.6, 0.9, z + 0.35, stand);
     if (kind === 'vest') {
       const torso = MeshBuilder.CreateCylinder('vestDummy', { diameter: 1, height: 0.5, tessellation: 20 }, scene);
       torso.scaling.set(0.29, 1, 0.42); torso.position.set(95.25, 1.2, z); torso.material = olive;
       const neck = MeshBuilder.CreateCylinder('vestDummyNeck', { diameter: 0.1, height: 0.12 }, scene);
       neck.position.set(95.25, 1.5, z); neck.material = stand;
+    } else if (kind === 'suppressor') { // a few suppressors lying on the stand
+      const blk = colorMat('supShow', '#121214', 0.45);
+      for (let k = 0; k < 3; k++) {
+        const t = MeshBuilder.CreateCylinder('supShow', { diameter: 0.04, height: 0.18, tessellation: 14 }, scene);
+        t.rotation.z = Math.PI / 2; t.rotation.y = 0.2 * (k - 1); t.position.set(95.25, 0.93, z - 0.18 + k * 0.18); t.material = blk;
+      }
     } else {
       const dome = MeshBuilder.CreateSphere('helmetShow', { diameterX: 0.27, diameterY: 0.3, diameterZ: 0.25, segments: 16, slice: 0.56 }, scene);
       dome.position.set(95.25, 0.9, z); dome.material = olive;

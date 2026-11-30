@@ -68,9 +68,9 @@ export class Npc extends Actor {
 
   /** Called once all NPCs exist: they hear gunshots. */
   static listen(npcs: Npc[]): void {
-    onNoise((pos, from) => {
+    onNoise((pos, from, radius) => {
       for (const n of npcs) {
-        if (!n.alive || n === from || Vector3.Distance(n.feet, pos) > NPC.alertRadius) continue;
+        if (!n.alive || n === from || Vector3.Distance(n.feet, pos) > (radius ?? NPC.alertRadius)) continue;
         // a gunshot: people run away. Only the one who is attacked (and is a tough guy) fights back
         if (n.role !== 'cop' && n.state !== 'fight') n.flee(pos);
       }

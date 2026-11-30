@@ -33,10 +33,10 @@ let scene: Scene;
 const ray = new PhysicsRaycastResult();
 
 // ---------------------------------------------------------------- noise (AI hearing)
-type NoiseListener = (pos: Vector3, from: Actor | null) => void;
+type NoiseListener = (pos: Vector3, from: Actor | null, radius?: number) => void;
 const listeners: NoiseListener[] = [];
 export function onNoise(l: NoiseListener): void { listeners.push(l); }
-function noise(pos: Vector3, from: Actor | null): void { for (const l of listeners) l(pos, from); }
+function noise(pos: Vector3, from: Actor | null, radius?: number): void { for (const l of listeners) l(pos, from, radius); }
 
 // ---------------------------------------------------------------- hits
 
@@ -80,18 +80,20 @@ export function castShot(o: Vector3, d: Vector3, range: number, ignore: Actor | 
 }
 
 /** Fires one bullet. Returns what it hit. */
-export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, range: number, damage: number, shooter: Actor | null, rifle: boolean, flame = false): ShotResult {
+/** quiet: a suppressor (a soft "pfft", almost no flash, heard only close by). */
+export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, range: number, damage: number, shooter: Actor | null, rifle: boolean, flame = false, quiet = false): ShotResult {
   const d = target.subtract(muzzle).normalize();
   d.x += (Math.random() - 0.5) * spread * 2;
   d.y += (Math.random() - 0.5) * spread * 2;
   d.z += (Math.random() - 0.5) * spread * 2;
   d.normalize();
   const res = castShot(muzzle, d, range, shooter);
-  effects.muzzle(muzzle);
+  if (!quiet) effects.muzzle(muzzle);
   if (flame) effects.burst(Vector3.Lerp(muzzle, res.point, Math.random()), 'spark'); // a jet of fire, no bullet trail
   else effects.tracer(muzzle, res.point);
-  if (!flame || Math.random() < 0.3) sfx.shot(rifle);
-  noise(muzzle, shooter);
+  if (quiet) sfx.shotQuiet();
+  else if (!flame || Math.random() < 0.3) sfx.shot(rifle);
+  noise(muzzle, shooter, quiet ? 6 : undefined);
   // an animal in the way (closer than what the ray hit)
   for (const t of shotTargets) {
     const dt = t.ray(muzzle, d, res.dist);
@@ -295,6 +297,7 @@ function play(dur: number, freq: number, gain: number, type: BiquadFilterType = 
 }
 export const sfx = {
   shot: (rifle: boolean) => play(rifle ? 0.18 : 0.28, rifle ? 2600 : 1800, rifle ? 0.5 : 0.7),
+  shotQuiet: () => { play(0.07, 1100, 0.22, 'bandpass'); play(0.03, 3500, 0.1, 'highpass'); },
   punch: (hard: boolean) => play(0.12, hard ? 500 : 700, 0.9),
   whoosh: () => play(0.15, 1400, 0.15, 'bandpass'),
   empty: () => play(0.04, 4000, 0.2, 'highpass'),

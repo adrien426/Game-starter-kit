@@ -8,7 +8,7 @@ import { PLAYER, WEAPONS, COMBAT, PHYSICS, STARTING_WEAPONS, SETTINGS } from './
 import { Actor, Animator, HitKind, loadCharacter, CURL } from './character';
 import { moveAxes, sprint, wasPressed, isDown } from './input';
 import { meleeHit, fireBullet, castShot, sfx, effects } from './combat';
-import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
+import { Gun, makeGun, placeGun, muzzleWorld, setSuppressor, SUPPRESSIBLE } from './weapons';
 import { MAP } from './world';
 import { NOT_CHARS } from './config';
 import { PhysicsEngineV2, PhysicsRaycastResult } from '@babylonjs/core';
@@ -68,6 +68,21 @@ export class Player extends Actor {
     const scene = this.model.body.getScene();
     showArmour(scene, this.model, this.armour);
     applyOutfit(scene, this.model, loadOutfit(this.modelUrl));
+  }
+
+  /** Weapons with a suppressor on (kept from one game to the next). */
+  suppressors = new Set<string>((() => { try { return JSON.parse(SETTINGS.get('suppressors', '[]')) as string[]; } catch { return []; } })());
+
+  /** The gun shop: screws a suppressor on the weapon in hand, or takes it off. Returns what happened (French). */
+  async toggleSuppressor(): Promise<string> {
+    const g = this.guns[this.weaponIndex];
+    if (!g || g.def.melee) return 'Prends d\'abord une arme à feu en main';
+    if (!SUPPRESSIBLE.has(g.def.id)) return `Pas de silencieux possible sur : ${g.def.name}`;
+    const on = !this.suppressors.has(g.def.id);
+    if (on) this.suppressors.add(g.def.id); else this.suppressors.delete(g.def.id);
+    SETTINGS.set('suppressors', JSON.stringify([...this.suppressors]));
+    await setSuppressor(this.model.body.getScene(), g, on);
+    return on ? `🔇 Silencieux vissé sur : ${g.def.name}` : `Silencieux enlevé : ${g.def.name}`;
   }
 
   giveArmour(kind: 'vest' | 'helmet'): void {
@@ -140,6 +155,7 @@ export class Player extends Actor {
     p.spawn = spawn.clone();
     onProgress('Chargement des armes…');
     p.guns = await Promise.all(WEAPONS.map((w) => (w.model ? makeGun(scene, shadows, w) : Promise.resolve(null))));
+    await Promise.all(p.guns.map((g) => (g && p.suppressors.has(g.def.id) ? setSuppressor(scene, g, true) : null)));
     return p;
   }
 
@@ -313,7 +329,7 @@ export class Player extends Actor {
           let hit = false;
           for (let k = 0; k < (w.pellets ?? 1); k++) { // shotgun: a spray of pellets
             const shaky = (this.broken.has('armR') ? 3 : 1) * (w.twoHands && this.broken.has('armL') ? 2 : 1); // a broken arm shakes
-            const res = fireBullet(muzzle, this.aimPoint, (w.spread * shaky + (shaky > 1 ? 0.01 : 0)) * (w.pellets ? 1 : steady), w.range, w.damage, this, w.twoHands, w.flame);
+            const res = fireBullet(muzzle, this.aimPoint, (w.spread * shaky + (shaky > 1 ? 0.01 : 0)) * (w.pellets ? 1 : steady), w.range, w.damage, this, w.twoHands, w.flame, !!gun.suppressor);
             hit ||= !!res.actor;
           }
           if (hit) this.events.onHitTarget?.();

@@ -349,9 +349,13 @@ async function main(): Promise<void> {
     const onPad = driving ? undefined : pads.find((pd) => Math.hypot(pd.at.x - pp.x, pd.at.z - pp.z) < 0.9);
     const armourPick = inShop ? armourStands.find((a) => Math.hypot(a.at.x - pp.x, a.at.z - pp.z) < 0.8) : undefined;
     shopItem = atCounter ? 'Armurerie' : wallPick ? wallPick.name : armourPick ? armourPick.name : onPad ? onPad.label : '';
-    if (armourPick && wasPressed('KeyF')) {
-      const had = player.armour[armourPick.kind] >= 100;
-      player.giveArmour(armourPick.kind);
+    if (armourPick?.kind === 'suppressor' && wasPressed('KeyF')) {
+      clearPressed();
+      void player.toggleSuppressor().then((t) => map?.showToast(t));
+    } else if (armourPick && armourPick.kind !== 'suppressor' && wasPressed('KeyF')) {
+      const kind = armourPick.kind;
+      const had = player.armour[kind] >= 100;
+      player.giveArmour(kind);
       map?.showToast(had ? `${armourPick.name} : déjà neuf` : `${armourPick.name} équipé : il te protège des balles !`);
       clearPressed();
     }
