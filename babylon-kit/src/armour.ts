@@ -7,6 +7,7 @@
 import { Scene, Color3, PBRMaterial, MeshBuilder, TransformNode, Mesh } from '@babylonjs/core';
 import { SETTINGS } from './config';
 import type { CharacterModel } from './character';
+import { loadProp } from './props';
 
 export interface Armour { vest: number; helmet: number }
 
@@ -33,26 +34,14 @@ export function showArmour(scene: Scene, model: CharacterModel, a: Armour): void
   if (a.vest > 0 && spine) {
     const root = new TransformNode('vest', scene); root.parent = spine;
     root.scaling.set(k, Math.sqrt(k), k);
-    const cloth = mat(scene, 'vestCloth', '#2f3328', 0.85), strap = mat(scene, 'vestStrap', '#1b1d18', 0.7);
-    // the body of the vest: an oval tube from the belt to under the arms
-    const body = add(MeshBuilder.CreateCylinder('vestBody', { diameter: 1, height: 0.4, tessellation: 24 }, scene), cloth, root);
-    body.scaling.set(0.4, 1, 0.29);
-    body.position.set(0, 0.06, 0.02);
-    // the plates in front and behind (a bit thicker)
-    for (const z of [0.155, -0.12]) {
-      const plate = add(MeshBuilder.CreateBox('vestPlate', { width: 0.27, height: 0.3, depth: 0.03 }, scene), cloth, root);
-      plate.position.set(0, 0.1, z);
-    }
-    // pouches on the belly
-    for (const x of [-0.08, 0, 0.08]) {
-      const pouch = add(MeshBuilder.CreateBox('vestPouch', { width: 0.065, height: 0.09, depth: 0.04 }, scene), strap, root);
-      pouch.position.set(x, -0.06, 0.17);
-    }
-    // shoulder straps
-    for (const x of [-0.1, 0.1]) {
-      const s = add(MeshBuilder.CreateBox('vestStrap', { width: 0.065, height: 0.025, depth: 0.27 }, scene), strap, root);
-      s.position.set(x, 0.275, 0.02);
-    }
+    // a real flak jacket (3D repo, camouflage), fitted on the chest: from the belt to the shoulders
+    void loadProp(scene, 'models/characters/vest.glb', 'vestModel').then(({ root: r, inner, size, center }) => {
+      if (vestRoot !== root) { r.dispose(false, true); return; } // taken off meanwhile
+      inner.position.copyFrom(center.scale(-1));
+      r.scaling.set(0.47 / size.x, 0.56 / size.y, 0.37 / size.z);
+      r.parent = root;
+      r.position.set(0, 0.1, 0.035);
+    });
     vestRoot = root;
   }
   if (a.helmet > 0 && head) {

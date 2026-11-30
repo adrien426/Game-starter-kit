@@ -5,6 +5,7 @@ import { Scene, Vector3, Color3, PBRMaterial, MeshBuilder, TransformNode, Quater
 import { SETTINGS } from './config';
 import type { CharacterModel } from './character';
 import { wearsHelmet, showHelmet } from './armour';
+import { loadProp } from './props';
 
 export type Part = 'top' | 'pants' | 'shoes';
 export type Accessory = 'none' | 'cap' | 'hat' | 'glasses' | 'capGlasses';
@@ -72,16 +73,21 @@ export function applyOutfit(scene: Scene, model: CharacterModel, o: Outfit): voi
   frame.albedoColor = new Color3(0.02, 0.02, 0.02); frame.roughness = 0.4;
   const add = (m: Mesh, mt: PBRMaterial) => { m.material = mt; m.parent = root; m.isPickable = false; return m; };
   if (o.acc === 'cap' || o.acc === 'capGlasses') {
-    // crown: a half sphere hugging the skull down to the forehead
-    const dome = add(MeshBuilder.CreateSphere('capDome', { diameterX: 0.222, diameterY: 0.27, diameterZ: 0.262, segments: 20, slice: 0.5 }, scene), mat);
-    dome.position.set(0, 0.112, 0.022);
-    const button = add(MeshBuilder.CreateSphere('capButton', { diameter: 0.018, segments: 6 }, scene), mat);
-    button.position.set(0, 0.25, 0.022);
-    // visor: half a flat disc sticking out over the eyes, a little bent down
-    const visor = add(MeshBuilder.CreateDisc('capVisor', { radius: 0.095, arc: 0.5, tessellation: 24 }, scene), mat);
-    visor.scaling.y = 0.8;
-    visor.rotation.x = Math.PI / 2 - 0.12; // flat, the half disc toward the face side
-    visor.position.set(0, 0.12, 0.12);
+    // a real baseball cap (3D repo), tinted with the chosen colour, fitted over the hair
+    const mine = root, tint = Color3.FromHexString(o.accColor).toLinearSpace();
+    void loadProp(scene, 'models/characters/cap.glb', 'cap').then(({ root: r, inner, min, max, center }) => {
+      if (accRoot !== mine) { r.dispose(false, true); return; } // changed meanwhile
+      inner.position.set(-center.x, -max.y, -min.z); // top of the crown at 0, back of the cap at 0
+      r.scaling.setAll(0.222 / (max.x - min.x));
+      r.parent = mine;
+      r.position.set(0, 0.275, -0.112);
+      inner.getChildMeshes(false).forEach((m) => {
+        if (!m.material) return;
+        const cm = (m.material as PBRMaterial).clone('capMat');
+        cm.albedoColor = tint; cm.backFaceCulling = false;
+        m.material = cm;
+      });
+    });
   }
   if (o.acc === 'hat') {
     const brim = add(MeshBuilder.CreateCylinder('hatBrim', { diameter: 0.34, height: 0.008, tessellation: 32 }, scene), mat);
