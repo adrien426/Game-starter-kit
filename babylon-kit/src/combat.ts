@@ -9,6 +9,9 @@ import type { Actor, HitKind } from './character';
 import type { WoundKind } from './anatomy';
 
 /** Bullets on vehicles: main.ts finds the vehicle from its physics body (returns true if it was one). */
+/** Other things bullets can hit (sharks...): a ray test (distance or -1) and what happens. */
+export const shotTargets: { ray(o: Vector3, d: Vector3, max: number): number; hit(p: Vector3, d: Vector3, damage: number, shooter: Actor | null): void }[] = [];
+
 export const vehicleShots = { onHit: null as ((body: PhysicsBody, p: Vector3, dir: Vector3, damage: number, shooter: Actor | null) => boolean) | null };
 
 /** What the player's last hit did (shown under the crosshair). */
@@ -89,6 +92,16 @@ export function fireBullet(muzzle: Vector3, target: Vector3, spread: number, ran
   else effects.tracer(muzzle, res.point);
   if (!flame || Math.random() < 0.3) sfx.shot(rifle);
   noise(muzzle, shooter);
+  // an animal in the way (closer than what the ray hit)
+  for (const t of shotTargets) {
+    const dt = t.ray(muzzle, d, res.dist);
+    if (dt >= 0 && dt < res.dist) {
+      const p = muzzle.add(d.scale(dt));
+      t.hit(p, d, damage, shooter);
+      effects.burst(p, 'blood');
+      return { point: p, actor: null, dist: dt };
+    }
+  }
   if (res.actor) {
     res.actor.addWound(res.point);
     res.actor.hit(res.actor.bulletHit(res.point, damage, d), d, 'bullet', shooter, res.point); // what it crossed inside the body

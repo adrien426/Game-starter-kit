@@ -380,6 +380,8 @@ export const BOAT_SPAWNS: [string, number, number, number][] = [
 ];
 /** Sea floor: the beach goes down to 4.6 m, then far out it drops to 30 m (for the submarine). */
 export const SEA = { shelfEnd: 200, deepStart: 250, deep: -30 };
+/** Where the sharks live (they stay in deep water). */
+export const SHARK_SPAWNS: [number, number][] = [[175, -70], [215, 30], [260, 130]];
 /** Kept for older code: the first boat type. */
 export const BOAT = { ...BOATS.vedette, spawn: [134, -17.4, Math.PI / 2] as [number, number, number] };
 

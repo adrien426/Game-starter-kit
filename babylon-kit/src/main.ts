@@ -9,9 +9,10 @@ import {
 import { SkyMaterial } from '@babylonjs/materials/sky';
 import HavokPhysics from '@babylonjs/havok';
 import havokWasm from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url';
-import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE } from './config';
+import { QUALITY, PHYSICS, PLAYER, CAR_SPAWNS, PLAYER_SPAWN, CAMERA, NPCS, FOOTBALL, CHARACTERS, SETTINGS, BOAT_SPAWNS, WEAPONS, WATER, PLANE_SPAWNS, POLICE, SHARK_SPAWNS } from './config';
 import { initInput, moveAxes, wasPressed, isDown, clearPressed } from './input';
 import { showAccessories, applyOutfit } from './outfit';
+import { Shark } from './shark';
 import { createWorld, lamps, breakLamp, footballEntry, gunShopCounter, clothesPad, armourStands, wallWeapons, rangeTargets, placeTarget, pads, RING } from './world';
 import { openMiniGame, closeMiniGame, miniGameOpen, initMiniGame } from './minigame';
 import { Menus } from './menus';
@@ -148,6 +149,10 @@ async function main(): Promise<void> {
   // ------------------------------------------------------------ game loop
   let driving: Vehicle | null = null;
   const police = new Police(scene, policeCars, cops, player, () => driving);
+  // sharks, far out in the sea
+  progress('Les requins…', 0.9);
+  const sharks = await Promise.all(SHARK_SPAWNS.map(([x, z]) => Shark.create(scene, x, z)));
+  for (const sh of sharks) sh.onAttack = () => map?.showToast('🦈 Un requin t\'a repéré ! Sors de l\'eau ou monte dans un bateau !');
   fighter.offDuty();
   // ---- the boxing ring: a fight against the ninja, fists only, the first one down loses (nobody dies)
   let match: 'none' | 'fight' | 'end' = 'none', matchT = 0;
@@ -409,6 +414,7 @@ async function main(): Promise<void> {
     }
     world.update(dt, player.position);
     police.step(dt);
+    for (const sh of sharks) sh.step(dt, player);
     carHits();
     lampHits();
     // garage: drive in, stop, the car is repaired
@@ -671,6 +677,7 @@ async function main(): Promise<void> {
   (window as any).__weapons = WEAPONS;
   (window as any).__game = { V: Vector3, scene, engine, player, cars, npcs, cam, map, lamps, closeMiniGame, miniGameOpen, menus, wall: wallWeapons, castShot, CURL, fireBullet, meleeHit, hitInfo, get driving() { return driving; } };
   (window as any).__outfit = { apply: applyOutfit };
+  (window as any).__sharks = sharks;
 }
 
 main().catch((e) => {
