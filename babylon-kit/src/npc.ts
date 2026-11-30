@@ -10,7 +10,7 @@ import { Gun, makeGun, placeGun, muzzleWorld } from './weapons';
 import type { Player } from './player';
 
 type Role = 'fighter' | 'shooter' | 'civilian' | 'cop';
-type State = 'wander' | 'flee' | 'fight' | 'dead' | 'arrest' | 'off';
+type State = 'wander' | 'flee' | 'fight' | 'dead' | 'arrest' | 'off' | 'cower';
 
 /** Shared with the police (police.ts): the wanted level, what happens on an arrest, who attacked whom. */
 export const npcPolice = {
@@ -72,7 +72,11 @@ export class Npc extends Actor {
       for (const n of npcs) {
         if (!n.alive || n === from || Vector3.Distance(n.feet, pos) > (radius ?? NPC.alertRadius)) continue;
         // a gunshot: people run away. Only the one who is attacked (and is a tough guy) fights back
-        if (n.role !== 'cop' && n.state !== 'fight') n.flee(pos);
+        // some freeze first (crouched, hands over the head or the ears), then run away
+        if (n.role !== 'cop' && n.state !== 'fight') {
+          if (n.role === 'civilian' && n.state === 'wander' && !n.downed && Vector3.Distance(n.feet, pos) < 18 && Math.random() < 0.45) n.cower(pos);
+          else if (n.state !== 'cower') n.flee(pos);
+        }
       }
     });
   }
@@ -81,6 +85,17 @@ export class Npc extends Actor {
     this.state = 'flee';
     this.stateT = 0;
     this.threat.copyFrom(from);
+  }
+
+  private cowerClip = 'Cower';
+  private cowerT = 4;
+  /** Scared stiff by a gunshot: crouches and protects the head, then runs away. */
+  cower(from: Vector3): void {
+    this.state = 'cower';
+    this.stateT = 0;
+    this.threat.copyFrom(from);
+    this.cowerClip = Math.random() < 0.5 ? 'Cower' : 'CoverEars';
+    this.cowerT = 3 + Math.random() * 4;
   }
 
   fight(enemy: Actor): void {
@@ -127,6 +142,9 @@ export class Npc extends Actor {
         if (d.length() < 0.6 || this.stateT > 20) { this.goal = null; this.waitT = 2 + Math.random() * 4; this.stateT = 0; }
         else wish = d.normalize().scale(NPC.walkSpeed);
       }
+    } else if (this.state === 'cower') {
+      wish = Vector3.Zero();
+      if (this.stateT > this.cowerT) this.flee(this.threat);
     } else if (this.state === 'flee') {
       const d = p.subtract(this.threat); d.y = 0;
       wish = d.normalize().scale(NPC.runSpeed);
@@ -241,6 +259,7 @@ export class Npc extends Actor {
       const f = this.forward, ahead = v.x * f.x + v.z * f.z;
       return this.anim.play(ahead > 0 ? 'Running' : 'JogBack');
     }
+    if (this.state === 'cower') return this.anim.play(this.cowerClip);
     if (hs < 0.4) return this.anim.play(this.state === 'fight' ? 'FightIdle' : 'Idle');
     if (this.moveFactor < 1) return this.anim.play('ZombieStumbling', Math.max(0.6, Math.min(1.4, hs / 0.7))); // broken leg: limps
     if (hs < 2.6) return this.anim.play('Walk', Math.max(0.6, Math.min(1.5, hs / 1.4)));
@@ -272,7 +291,7 @@ export class Npc extends Actor {
     if (!this.downed && (kind !== 'bullet' || damage >= 20 || Math.random() < 0.5)) {
       // the reaction depends on where it hurts
       const head = this.lastZone === 'head';
-      const clip = head ? (damage > 25 ? 'MediumHitToHead' : 'LightHitToHead') : Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit';
+      const clip = head ? (damage > 25 ? 'MediumHitToHead' : Math.random() < 0.4 ? 'HitFace' : 'LightHitToHead') : Math.random() < 0.5 ? 'HeadHit' : 'BigKidneyHit';
       this.startAction(clip, { speed: 1.4, dur: 0.6, lockMove: true });
     }
     if (from && !(from instanceof Npc)) {

@@ -13,6 +13,10 @@ Ce qui est fait est coché. On garde cette liste à jour à chaque étape.
 - [x] Dégâts selon la zone (tête), sortir d'un véhicule en marche, chocs qui blessent
 - [x] **Showroom auto** (à l'est de la maison) : un exemplaire de chaque véhicule, on monte dans celui qu'on veut
 - [x] **Magasin de vêtements** (au nord de la maison) : couleurs du haut / pantalon / chaussures (Adam), casquette, chapeau, lunettes (tous), gardé par personnage
+- [x] **Requins** au large (eau profonde) : tournent autour des nageurs, chargent et mordent (bras / jambes), on peut les abattre
+- [x] **Silencieux** (modèle du dépôt 3D) à l'armurerie : tir « pfft », seuls les gens tout près entendent
+- [x] **Vraie casquette et vrai gilet** (modèles du dépôt 3D)
+- [x] **Animations Motifect reciblées** sur Mixamo (`city-kit/scripts/retarget-motifect.mjs`) : ramper blessé, se recroqueviller, se boucher les oreilles, coup au visage
 - [x] **Arme visible en visée 1re personne** : l'arme devant les yeux, les deux mains dessus ; cachée dans la lunette / en zoom
 - [x] **Passants au caractère différent** : la plupart s'enfuient, certains rendent les coups, quelques-uns sortent un pistolet caché ; face à une arme, les moins courageux fuient
 - [x] **Gilet pare-balles et casque** (armurerie, tapis bleus) : arrêtent les balles sur le torse / le crâne (pas le visage ni le cou), s'usent, perdus à la mort

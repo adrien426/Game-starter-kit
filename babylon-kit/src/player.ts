@@ -471,6 +471,8 @@ export class Player extends Actor {
       if (Math.abs(side) > Math.abs(ahead)) return this.anim.play(side > 0 ? 'StrafeRight' : 'StrafeLeft', clamp(hs / 2, 0.7, 1.4));
       return this.anim.play(ahead > 0 ? 'Walk' : 'JogBack', clamp(hs / 1.8, 0.7, 1.4));
     }
+    // both legs broken (or the spine): on the ground, dragging himself along with the arms
+    if (this.moveFactor === 0.25) return this.anim.play('CrawlHurt', hs > 0.05 ? clamp(hs / 0.5, 0.6, 1.3) : 0.0001);
     if (hs < 0.4) return this.anim.play(!this.armed && this.combatT < 4 ? 'FightIdle' : 'Idle');
     if (this.moveFactor < 1) return this.anim.play('ZombieStumbling', clamp(hs / 0.7, 0.6, 1.4)); // broken leg: limps
     if (hs < 2.6) return this.anim.play('Walk', clamp(hs / 1.5, 0.6, 1.5));
